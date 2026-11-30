@@ -73,7 +73,7 @@
     <div class="facility-panel" id="facility-panel" role="region" aria-labelledby="facility-panel-title" hidden>
         <div class="panel-head">
             <h3 id="facility-panel-title" data-panel-title></h3>
-            <button type="button" class="panel-close" aria-label="Close">×</button>
+            <button type="button" class="tool is-icon is-quiet panel-close" aria-label="Close" title="Close"><svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M5 5l10 10M15 5L5 15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>
         </div>
         {{- range $id, $cams := $byFacility }}
         {{- $f := index $info $id | default dict }}

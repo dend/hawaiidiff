@@ -89,6 +89,7 @@ export function initCompare(data) {
   const caption = { a: stage.querySelector('[data-cap="a"]'), b: stage.querySelector('[data-cap="b"]') };
   const timeline = stage.querySelector('[data-timeline]');
   const canMove = data.camera?.kind === 'ptz';
+  let syncTimeline = null;   // set up with the timeline below
 
   const params = new URLSearchParams(window.location.search);
   const byStem = stem => frames.findIndex(frame => frame.stem === stem);
@@ -160,6 +161,7 @@ export function initCompare(data) {
       tick.setAttribute('aria-pressed', String(i === state.a));
     });
     spreadLetters();
+    syncTimeline?.();
     writeURL();
   }
 
@@ -311,20 +313,135 @@ export function initCompare(data) {
       tick.style.left = `${xOf(frame.unix)}%`;
       tick.setAttribute('aria-label', frame.full);
       tick.title = frame.short;
+      // Pointers pick by position on the whole strip (below); this click is the keyboard's
       tick.addEventListener('click', event => {
-        if (event.shiftKey || (state.mode !== 'view' && event.altKey)) {
-          setB(i);
-        } else {
-          state.a = i;
-          if (state.b === i) {
-            state.b = sameSun(frames, i);
-          }
-          update();
+        if (event.detail === 0) {
+          pick(i, event.shiftKey || (state.mode !== 'view' && event.altKey));
         }
       });
       ticks.append(tick);
     });
+
+    function pick(i, asB) {
+      if (asB) {
+        if (i !== state.b) {
+          setB(i);
+        }
+      } else if (i !== state.a) {
+        state.a = i;
+        if (state.b === i) {
+          state.b = sameSun(frames, i);
+        }
+        update();
+      }
+    }
+
+    // The whole strip is the target: press anywhere for the nearest snapshot, drag to scrub
+    // (shift or alt picks B), and a readout follows the pointer with the time it would pick
+    const track = timeline.querySelector('.timeline-track');
+    const tickEls = Array.from(ticks.querySelectorAll('.tick'));
+    const hideReadout = () => {
+      readout.hidden = true;
+      tickEls.forEach(tick => tick.classList.remove('is-peek'));
+    };
+    const readout = document.createElement('div');
+    readout.className = 'timeline-readout';
+    readout.hidden = true;
+    readout.setAttribute('aria-hidden', 'true');
+    const peek = document.createElement('img');
+    peek.alt = '';
+    peek.decoding = 'async';
+    const peekTime = document.createElement('span');
+    readout.append(peek, peekTime);
+    track.append(readout);
+
+    // The playhead: a handle on the snapshot in view, to grab and drag
+    const handle = document.createElement('span');
+    handle.className = 'timeline-handle';
+    handle.setAttribute('aria-hidden', 'true');
+    ticks.append(handle);
+    const steps = timeline.querySelectorAll('[data-step]');
+    steps.forEach(button => button.addEventListener('click', event => {
+      const delta = Number(button.dataset.step);
+      if (event.shiftKey) {
+        setB(state.b + delta);
+      } else {
+        stepA(delta);
+      }
+    }));
+    syncTimeline = () => {
+      handle.style.left = `${xOf(frames[state.a].unix)}%`;
+      steps[0].disabled = state.a === 0;
+      steps[1].disabled = state.a === frames.length - 1;
+    };
+    const nearest = clientX => {
+      const box = ticks.getBoundingClientRect();
+      const x = (clientX - box.left) / box.width * 100;
+      let best = 0;
+      frames.forEach((frame, i) => {
+        if (Math.abs(xOf(frame.unix) - x) < Math.abs(xOf(frames[best].unix) - x)) {
+          best = i;
+        }
+      });
+      return best;
+    };
+    const showReadout = i => {
+      const frame = frames[i];
+      if (peek.dataset.stem !== frame.stem) {
+        peek.dataset.stem = frame.stem;
+        peek.src = frame.thumb || frame.display;
+      }
+      peekTime.textContent = frame.short;
+      readout.hidden = false;
+      tickEls.forEach((tick, k) => tick.classList.toggle('is-peek', k === i));
+      // centred on the snapshot, but kept inside the strip's width
+      const width = track.clientWidth;
+      const half = readout.offsetWidth / 2;
+      const x = ticks.offsetLeft + xOf(frame.unix) / 100 * ticks.clientWidth;
+      readout.style.left = `${Math.min(width - half, Math.max(half, x))}px`;
+    };
+    let dragAsB = null;
+    ticks.addEventListener('pointerdown', event => {
+      if (event.button !== 0) {
+        return;
+      }
+      event.preventDefault();
+      dragAsB = event.shiftKey || (state.mode !== 'view' && event.altKey);
+      ticks.setPointerCapture(event.pointerId);
+      timeline.classList.add('is-scrubbing');
+      const i = nearest(event.clientX);
+      pick(i, dragAsB);
+      showReadout(i);
+      box.focus({ preventScroll: true });
+    });
+    ticks.addEventListener('pointermove', event => {
+      const i = nearest(event.clientX);
+      if (dragAsB !== null) {
+        pick(i, dragAsB);
+      }
+      if (event.pointerType === 'mouse' || dragAsB !== null) {
+        showReadout(i);
+      }
+    });
+    const endDrag = () => {
+      dragAsB = null;
+      timeline.classList.remove('is-scrubbing');
+    };
+    ticks.addEventListener('pointerup', endDrag);
+    ticks.addEventListener('pointercancel', endDrag);
+    ticks.addEventListener('pointerleave', () => {
+      if (dragAsB === null) {
+        hideReadout();
+      }
+    });
+    ticks.addEventListener('lostpointercapture', event => {
+      endDrag();
+      if (event.pointerType !== 'mouse') {
+        hideReadout();
+      }
+    });
     paint();
+    syncTimeline();
     window.addEventListener('resize', () => {
       paint();
       spreadLetters();

@@ -40,26 +40,10 @@
     {{ partial "header.html" . }}
 
     <main id="main" class="page">
-        <nav class="crumbs" aria-label="Camera navigation">
-            <a href="/" class="crumb-back"><span>All cameras</span></a>
-            <span class="pager">
-                {{ with $prev }}
-                <a href="/cameras/{{ .camera.id }}/" class="pager-link" rel="prev" data-nav="prev" aria-label="Previous camera: {{ .camera.name }}">
-                    <span class="pager-label">Previous</span> <span class="pager-name">{{ .camera.name }}</span>
-                </a>
-                {{ end }}
-                {{ with $next }}
-                <a href="/cameras/{{ .camera.id }}/" class="pager-link" rel="next" data-nav="next" aria-label="Next camera: {{ .camera.name }}">
-                    <span class="pager-label">Next</span> <span class="pager-name">{{ .camera.name }}</span>
-                </a>
-                {{ end }}
-            </span>
-        </nav>
-
         <header class="camera-head">
-            <h1 class="display camera-title">{{ replace (htmlEscape $camera.name) "Nānā ao" "Nānā&nbsp;ao" | safeHTML }}</h1>
-            {{- /* The observatory, unless the camera is named after it, and the feed's status as a label
-                   and a value. The line is there even when empty, so the photo never moves. */}}
+            {{- /* The way back, then the observatory (unless the camera is named after it); the name
+                   with Previous and Next level with it; the feed's status, a line kept even when
+                   empty so the photo never moves */}}
             {{- $fac := $facility.name | default "" }}
             {{- if eq $fac $camera.name }}{{ $fac = "" }}{{ end }}
             {{- $label := "" }}
@@ -67,18 +51,32 @@
             {{- with $entry.quiet_since }}{{ $label = cond $entry.quiet_same "Same image since" "Not updating since" }}{{ $value = .date }}
             {{- else }}{{ if $entry.quiet }}{{ $label = "No images yet" }}{{ end }}{{ end }}
 
-            <p class="camera-facing">{{ $fac }}{{ if and $fac $label }}<span class="facing-sep" aria-hidden="true"> · </span>{{ end }}{{ with $label }}<span class="status-item"><span class="meta-label">{{ . }}</span>{{ with $value }} <span class="meta-value">{{ . }}</span>{{ end }}</span>{{ end }}</p>
+            <p class="eyebrow"><a href="/" class="eyebrow-link">All cameras</a>{{ with $fac }}<span class="eyebrow-sep" aria-hidden="true">/</span><span class="eyebrow-facility">{{ . }}</span>{{ end }}</p>
+            <h1 class="display camera-title">{{ replace (htmlEscape $camera.name) "Nānā ao" "Nānā&nbsp;ao" | safeHTML }}</h1>
+            <nav class="tool-group pager" aria-label="Other cameras">
+                {{- with $prev }}
+                <a href="/cameras/{{ .camera.id }}/" class="tool" rel="prev" data-nav="prev" aria-label="Previous camera: {{ .camera.name }}">
+                    <span class="pager-text"><span class="pager-label">Previous</span><span class="pager-name"> {{ .camera.name }}</span></span>
+                </a>
+                {{- end }}
+                {{- with $next }}
+                <a href="/cameras/{{ .camera.id }}/" class="tool" rel="next" data-nav="next" aria-label="Next camera: {{ .camera.name }}">
+                    <span class="pager-text"><span class="pager-label">Next</span><span class="pager-name"> {{ .camera.name }}</span></span>
+                </a>
+                {{- end }}
+            </nav>
+            <p class="camera-status">{{ with $label }}<span class="meta-label">{{ . }}</span>{{ with $value }} <span class="meta-value">{{ . }}</span>{{ end }}{{ end }}</p>
         </header>
 
         <div class="camera-layout">
             {{ with $latest }}
             <section class="stage{{ if lt .ar 1.1 }} is-tall{{ end }}" data-stage aria-label="Snapshots" style="--ar: {{ printf "%.4f" .ar }}">
                 <div class="toolbar" role="toolbar" aria-label="Compare snapshots">
-                    <div class="segmented" role="radiogroup" aria-label="Mode">
-                        <button type="button" role="radio" aria-checked="true" data-mode="view">View</button>
-                        <button type="button" role="radio" aria-checked="false" data-mode="wipe">Wipe</button>
-                        <button type="button" role="radio" aria-checked="false" data-mode="blink">Blink</button>
-                        <button type="button" role="radio" aria-checked="false" data-mode="diff">Diff</button>
+                    <div class="tool-group" role="radiogroup" aria-label="Mode">
+                        <button type="button" class="tool" role="radio" aria-checked="true" data-mode="view">View</button>
+                        <button type="button" class="tool" role="radio" aria-checked="false" data-mode="wipe">Wipe</button>
+                        <button type="button" class="tool" role="radio" aria-checked="false" data-mode="blink">Blink</button>
+                        <button type="button" class="tool" role="radio" aria-checked="false" data-mode="diff">Diff</button>
                     </div>
                     <label class="gain" hidden>Gain <input type="range" min="1" max="8" step="0.5" value="3" data-gain></label>
                     <span class="toolbar-spacer"></span>
@@ -113,12 +111,18 @@
                     </p>
                 </div>
 
+                {{- $chev := `<svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="%s" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>` }}
                 <div class="timeline" data-timeline>
-                    <canvas class="timeline-sky" aria-hidden="true"></canvas>
-                    <div class="timeline-ticks" role="group" aria-label="Snapshots in time order. Select one to view it. Shift-select one to compare with it."></div>
-                    <div class="timeline-ends" aria-hidden="true">
-                        <span>{{ with index $entry.frames (sub (len $entry.frames) 1) }}{{ .short }}{{ end }}</span>
-                        <span>{{ .short }}</span>
+                    <button type="button" class="tool is-icon timeline-step" data-step="-1" aria-label="Earlier snapshot" title="Earlier snapshot (←)">{{ printf $chev "M12 5l-5 5 5 5" | safeHTML }}</button>
+                    <div class="timeline-track">
+                        <canvas class="timeline-sky" aria-hidden="true"></canvas>
+                        <div class="timeline-ticks" role="group" aria-label="Snapshots in time order. Select one to view it. Shift-select one to compare with it."></div>
+                    </div>
+                    <button type="button" class="tool is-icon timeline-step" data-step="1" aria-label="Later snapshot" title="Later snapshot (→)">{{ printf $chev "M8 5l5 5-5 5" | safeHTML }}</button>
+                    <div class="timeline-ends">
+                        <span aria-hidden="true">{{ with index $entry.frames (sub (len $entry.frames) 1) }}{{ .short }}{{ end }}</span>
+                        <span class="timeline-hint">Drag along the strip to scrub<span class="hint-keys"> · <kbd>Shift</kbd>-drag to pick B to compare</span></span>
+                        <span aria-hidden="true">{{ .short }}</span>
                     </div>
                 </div>
             </section>
@@ -157,7 +161,7 @@
     {{ with $entry.frozen_since }}{{ $frozenFrom = .unix }}{{ end }}
     {{ range sort $entry.frames "unix" "asc" }}
         {{ $frames = $frames | append (dict
-            "stem" .stem "display" .display "w" .w "h" .h "iso" .iso "unix" .unix "full" .full "short" .short
+            "stem" .stem "display" .display "thumb" .thumb "w" .w "h" .h "iso" .iso "unix" .unix "full" .full "short" .short
             "sun" .sun "sunAz" .sun_az "moon" .moon "phase" (.phase | default "") "md5" .md5
             "frozen" (and (gt $frozenFrom 0) (ge .unix $frozenFrom))) }}
     {{ end }}
