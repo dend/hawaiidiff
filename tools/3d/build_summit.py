@@ -6,7 +6,9 @@ Run from the repo root, with Blender 5.2 as blender (or its full path):
 Quick look at candidate views (renders in a temp folder, nothing written to the repo):
     ... --python tools/3d/build_summit.py -- --preview 340,19,55 --states morning dusk [--full] [--locator]
 --full previews at the hero's size and supersampling, --locator adds the camera-page map; --ss,
---fill, --ink and --streaks override the supersampling, sky fill, contour ink and talus streaks;
+--fill, --ink and --streaks override the supersampling, sky fill, contour ink and talus streaks,
+--beyond D0 D1 how far behind the summit the land starts and finishes fading, --border x0,y0,x1,y1
+renders only that part of each preview view (fractions from the top left), for a close look;
 --out sets the preview folder. A copy of this script run from elsewhere finds the repo through
 the HAWAIIDIFF_ROOT environment variable.
 
@@ -16,6 +18,8 @@ tools/3d/inputs/, not data/: Hugo drops all of site.Data when data/ holds a PNG.
 
 Inputs
     tools/3d/inputs/summit_1m.png/.json   terrain: USGS 3DEP 1 m lidar DEM (bare earth), 2 cm steps
+    tools/3d/inputs/mountain_z14.png/.json the mountain around it, 17 km square at ~9 m (AWS Terrain
+                                          Tiles), levelled to the lidar and blended in at its edge
     tools/3d/inputs/osm.json              roads, pads, building footprints and tags, telescope
                                           positions (© OpenStreetMap contributors, ODbL)
     data/cameras.json                     camera poses (lat, lon, elevation_m, bearing_deg, hfov_deg, ...)
@@ -27,7 +31,9 @@ Outputs (WebP via ffmpeg, which must be on PATH)
     data/summit-map.json                  hero pins, label anchors, wedges, locator mapping, states
 
 Everything is at true scale, terrain included. The ground's colour and texture come from the
-lidar (relief, roughness, slope), with 10 m contour lines. Buildings are modelled from OSM
+lidar (relief, roughness, slope), with 10 m contour lines. The hero shows the mountain across the
+whole frame: the land behind the summit dissolves with distance, and the image's sides and foot fade
+into the page. Buildings are modelled from OSM
 footprints and published sizes; shutters are drawn closed. Nothing is labelled in the renders:
 labels are HTML.
 """
@@ -70,6 +76,7 @@ def _opt(name):
 PREVIEW = [tuple(float(v) for v in a.split(',')) for a in _opt('--preview')] if _opt('--preview') is not None else None
 PREVIEW_STATES = (_opt('--states') or ['afternoon'])
 PREVIEW_FULL = '--full' in ARGS
+BORDER = [float(v) for v in _opt('--border')[0].split(',')] if _opt('--border') else None   # x0,y0,x1,y1, from top left
 
 OUT_DIR = os.path.join(ROOT, 'static', '3d')
 MAP_JSON = os.path.join(ROOT, 'data', 'summit-map.json')
@@ -83,9 +90,18 @@ MLAT = 111132.92 - 559.82 * math.cos(2 * _phi) + 1.175 * math.cos(4 * _phi)   # 
 MLON = 111412.84 * math.cos(_phi) - 93.5 * math.cos(3 * _phi) + 0.118 * math.cos(5 * _phi)
 Z0 = 4000.0                     # local z = elevation - Z0 (true scale)
 CX, CY = -80.0, -15.0           # centre of the summit area (local metres)
-R0, R1 = 720.0, 1000.0          # extent of the terrain mesh (R1) and of on-map cameras (R0)
-FADE_IN, FADE_OUT = 125.0, 170.0  # terrain is opaque within FADE_IN of the summit area's hull, gone by FADE_OUT
-GRID_M = 1.0                    # terrain mesh spacing: the lidar's own
+R0, R1 = 720.0, 1000.0          # extent of on-map cameras (R0) and of the roads and lidar shading rasters (R1)
+FADE_IN, FADE_OUT = 125.0, 170.0  # the summit area: opaque within FADE_IN of its hull, gone by FADE_OUT (frames the hero)
+LOC_FADE = (-20.0, 240.0)       # the locator: the summit area eases out from just inside its hull to this far beyond
+EASE = 1.6                      # fades ease in from transparent: the long faint tail is what reads as smooth
+NEAR_IN, NEAR_OUT = 260.0, 520.0  # where the summit's own shading gives way to the far raster's, off the hull
+LAND_IN, LAND_OUT = 3000.0, 3800.0  # the mountain: opaque within LAND_IN of the hull, gone by LAND_OUT (before the mesh ends)
+BEYOND = [float(v) for v in (_opt('--beyond') or ['500', '2300'])]   # the hero: land this far behind the summit fades out (m)
+# the terrain mesh: rings around the summit area's hull, each twice as coarse as the one inside it,
+# (spacing m, reaching this far off the hull): the 1 m lidar's own spacing at the summit
+RINGS = [(1, 150.0), (2, 500.0), (4, 1400.0), (8, 3000.0), (16, 4000.0)]
+MESH_HALF = 4096                # the mesh stays inside this square around (CX, CY)
+FAR_HALF = 7700.0               # half-width of the square the far rasters and the fade cover
 SS = int((_opt('--ss') or ['2'])[0])   # supersampling: renders at SS x the output size, then averaged down
 HERO_W, HERO_H = 2880, 1280
 MASK_W, MASK_H = 1440, 640
@@ -95,8 +111,6 @@ SKY = 0.20                      # top fraction of the hero kept clear of terrain
 SKY_FILL = float((_opt('--fill') or ['0.10'])[0])   # sky light under the sun; the views look south, into it
 CONTOUR_INK = float((_opt('--ink') or ['0.30'])[0])  # how much a 50 m contour darkens the ground
 STREAKS = float((_opt('--streaks') or ['0.26'])[0])  # strength of the talus streaks on steep slopes
-EDGE_GAIN = float((_opt('--edge-gain') or ['2.5'])[0])     # edge sharpness against the fade raster (1 = as the raster)
-EDGE_RIDGE = 0.30               # how far spurs reach out and gullies pull in at the terrain's edge (fade units)
 
 
 def srgb(hexstr):
@@ -147,6 +161,55 @@ def elev(xs, ys):
     fi, fj = np.clip(i - i0, 0, 1), np.clip(j - j0, 0, 1)
     return (H[j0, i0] * (1 - fi) * (1 - fj) + H[j0, i0 + 1] * fi * (1 - fj)
             + H[j0 + 1, i0] * (1 - fi) * fj + H[j0 + 1, i0 + 1] * fi * fj)
+
+
+# ---------------------------------------------------------------- terrain data (the mountain, ~9 m)
+_far = json.load(open(os.path.join(TOOLS, 'inputs', 'mountain_z14.json'), encoding='utf-8'))
+_fw, _fh, _ch, _d, _px = dem.read_png(os.path.join(TOOLS, 'inputs', 'mountain_z14.png'))
+HF = np.frombuffer(bytes(_px), '>u2').reshape(_fh, _fw).astype(np.float64) * _far['scale_m'] + _far['base_m']
+del _px
+# the lidar box in local metres, and how far in from its edge the lidar takes over from the tiles
+LIDAR_X = ((_meta['lon0'] - ORIGIN[1]) * MLON, (_meta['lon0'] + _w * _meta['dlon'] - ORIGIN[1]) * MLON)
+LIDAR_Y = ((_meta['lat0'] - _h * _meta['dlat'] - ORIGIN[0]) * MLAT, (_meta['lat0'] - ORIGIN[0]) * MLAT)
+BLEND_M = (20.0, 220.0)
+
+
+def elev_far(xs, ys):
+    """The 9 m tiles (Web Mercator), bilinear."""
+    xs, ys = np.asarray(xs, float), np.asarray(ys, float)
+    lon = ORIGIN[1] + xs / MLON
+    lat = np.radians(ORIGIN[0] + ys / MLAT)
+    n = 2 ** _far['zoom'] * 256
+    i = (lon + 180.0) / 360.0 * n - _far['px0'] - 0.5
+    j = (1 - np.arcsinh(np.tan(lat)) / math.pi) / 2 * n - _far['py0'] - 0.5
+    i0 = np.clip(np.floor(i).astype(int), 0, _fw - 2)
+    j0 = np.clip(np.floor(j).astype(int), 0, _fh - 2)
+    fi, fj = np.clip(i - i0, 0, 1), np.clip(j - j0, 0, 1)
+    return (HF[j0, i0] * (1 - fi) * (1 - fj) + HF[j0, i0 + 1] * fi * (1 - fj)
+            + HF[j0 + 1, i0] * (1 - fi) * fj + HF[j0 + 1, i0 + 1] * fi * fj)
+
+
+def lidar_weight(xs, ys):
+    xs, ys = np.asarray(xs, float), np.asarray(ys, float)
+    d = np.minimum(np.minimum(xs - LIDAR_X[0], LIDAR_X[1] - xs), np.minimum(ys - LIDAR_Y[0], LIDAR_Y[1] - ys))
+    t = np.clip((d - BLEND_M[0]) / (BLEND_M[1] - BLEND_M[0]), 0, 1)
+    return t * t * (3 - 2 * t)
+
+
+# the tiles sit a few metres off the lidar (datum and resampling): level them to it
+_gx, _gy = np.meshgrid(np.linspace(LIDAR_X[0] + 300, LIDAR_X[1] - 300, 40), np.linspace(LIDAR_Y[0] + 300, LIDAR_Y[1] - 300, 40))
+FAR_BIAS = float(np.median(elev(_gx, _gy) - elev_far(_gx, _gy)))
+
+
+def elev_land(xs, ys):
+    """The lidar where there is lidar, the tiles beyond, blended across BLEND_M from the lidar's edge."""
+    w = lidar_weight(xs, ys)
+    out = elev_far(xs, ys) + FAR_BIAS
+    inside = w > 0
+    if np.any(inside):
+        xs, ys = np.broadcast_to(xs, w.shape), np.broadcast_to(ys, w.shape)
+        out[inside] = w[inside] * elev(xs[inside], ys[inside]) + (1 - w[inside]) * out[inside]
+    return out
 
 
 def zloc(x, y):
@@ -338,9 +401,9 @@ def panelled(name, color, rough, metal, rows_m=None, cols=None, depth=0.5):
     return m
 
 
-FADE_IMG = bpy.data.images.new('fade', 2048, 2048, float_buffer=True, alpha=False)
+FADE_IMG = bpy.data.images.new('fade', 4096, 4096, alpha=False)   # 3.8 m a pixel; 8 bits are plenty
 FADE_IMG.colorspace_settings.name = 'Non-Color'
-FADE_BOX = (CX - R1, CY - R1, 2 * R1)   # x0, y0, size of the square the fade raster covers
+FADE_BOX = (CX - FAR_HALF, CY - FAR_HALF, 2 * FAR_HALF)   # x0, y0, size of the square the fade raster covers
 
 
 def fade_value(g, x, y):
@@ -373,8 +436,20 @@ def hull(points):
     return lower[:-1] + upper[:-1]
 
 
+def smoothstep(t):
+    t = np.clip(t, 0, 1)
+    return t * t * (3 - 2 * t)
+
+
+def ease(s):
+    """0 to 1 over s = 0 to 1, rising slowly out of 0: fades to the page with no visible edge."""
+    return smoothstep(s) ** EASE
+
+
 def build_fade(points):
-    """Opacity raster: 1 within FADE_IN of the convex hull of the summit area, smoothly 0 by FADE_OUT."""
+    """Distance from the convex hull of the summit area, and opacities from it: the summit area's
+    (1 within FADE_IN, 0 by FADE_OUT; frames the hero), the locator's (eased across LOC_FADE) and
+    the mountain's (1 within LAND_IN, 0 by LAND_OUT; the hero). set_fade puts one in FADE_IMG."""
     n = FADE_IMG.size[0]
     x0, y0, size = FADE_BOX
     xs = x0 + (np.arange(n) + 0.5) / n * size
@@ -387,16 +462,26 @@ def build_fade(points):
         t = np.clip(((gx - ax) * dx + (gy - ay) * dy) / (dx * dx + dy * dy), 0, 1)
         d = np.minimum(d, np.hypot(gx - (ax + t * dx), gy - (ay + t * dy)))
         inside &= (dx * (gy - ay) - dy * (gx - ax)) >= 0
+    locator = ease((LOC_FADE[1] - np.where(inside, -d, d)) / (LOC_FADE[1] - LOC_FADE[0]))
     d[inside] = 0.0
-    t = np.clip((d - FADE_IN) / (FADE_OUT - FADE_IN), 0, 1)
-    f = 1 - t * t * (3 - 2 * t)
-    rgba = np.stack([f, f, f, np.ones_like(f)], axis=-1).astype(np.float32)
-    FADE_IMG.pixels.foreach_set(rgba.ravel())
-    FADE_IMG.pack()
-    return poly, f, d
+    summit = 1 - smoothstep((d - FADE_IN) / (FADE_OUT - FADE_IN))
+    land = 1 - smoothstep((d - LAND_IN) / (LAND_OUT - LAND_IN))
+    # the summit rasters (0.5 m lidar shading, roads, streaks) hand over to the far raster from
+    # NEAR_IN to NEAR_OUT off the hull, and in any case before their own square ends
+    edge = np.maximum(np.abs(gx - CX), np.abs(gy - CY))
+    near = (1 - smoothstep((d - NEAR_IN) / (NEAR_OUT - NEAR_IN))) * (1 - smoothstep((edge - (R1 - 60)) / 50.0))
+    global NEAR
+    NEAR = near.astype(np.float32)
+    return poly, summit.astype(np.float32), locator.astype(np.float32), land.astype(np.float32), d
 
 
-def terrain_material(ground_img, data_img, streak_img, img_x0, img_y0, img_size):
+def set_fade(f):
+    """Put opacity f in FADE_IMG's red channel (the summit rasters' weight rides in green)."""
+    FADE_IMG.pixels.foreach_set(np.stack([f, NEAR, f, np.ones_like(f)], axis=-1).ravel())
+    FADE_IMG.update()
+
+
+def terrain_material(ground_img, data_img, streak_img, img_x0, img_y0, img_size, far_img):
     m = bpy.data.materials.new('cinder')
     _use_nodes(m)
     g = Graph(m)
@@ -426,11 +511,32 @@ def terrain_material(ground_img, data_img, streak_img, img_x0, img_y0, img_size)
         g.ln.new(tex.outputs['Color'], sep.inputs[0])
         return sep, tex
 
+    # fade raster: R the opacity, G where the summit rasters hold (see build_fade)
+    fsep = g.node('ShaderNodeSeparateColor')
+    g.ln.new(fade_value(g, sp.outputs['X'], sp.outputs['Y']), fsep.inputs[0])
+    near = fsep.outputs['Green']
     data, dtex = sample(data_img, 'Cubic')
-    rel, rough, zs, slope = data.outputs['Red'], data.outputs['Green'], data.outputs['Blue'], dtex.outputs['Alpha']
+    # beyond the summit rasters, the same four channels from the mountain's 9 m tiles
+    fu = g.math('DIVIDE', g.math('SUBTRACT', sp.outputs['X'], vb=FADE_BOX[0]), vb=FADE_BOX[2])
+    fv = g.math('DIVIDE', g.math('SUBTRACT', sp.outputs['Y'], vb=FADE_BOX[1]), vb=FADE_BOX[2])
+    ftex = g.nd.new('ShaderNodeTexImage')
+    ftex.image = far_img
+    ftex.extension = 'EXTEND'
+    ftex.interpolation = 'Cubic'
+    g.ln.new(g.node('ShaderNodeCombineXYZ', X=fu, Y=fv).outputs[0], ftex.inputs['Vector'])
+    fdata = g.node('ShaderNodeSeparateColor')
+    g.ln.new(ftex.outputs['Color'], fdata.inputs[0])
+
+    def blend(a, b):
+        return g.math('ADD', b, g.math('MULTIPLY', near, g.math('SUBTRACT', a, b)))
+
+    rel = blend(data.outputs['Red'], fdata.outputs['Red'])
+    rough = blend(data.outputs['Green'], fdata.outputs['Green'])
+    zs = blend(data.outputs['Blue'], fdata.outputs['Blue'])
+    slope = blend(dtex.outputs['Alpha'], ftex.outputs['Alpha'])
     ground, _ = sample(ground_img, 'Linear')
     streaks, _ = sample(streak_img, 'Cubic')
-    asphalt, gravel, pads = ground.outputs['Red'], ground.outputs['Green'], ground.outputs['Blue']
+    asphalt, gravel, pads = (g.math('MULTIPLY', ground.outputs[k], near) for k in ('Red', 'Green', 'Blue'))
 
     # tone, all from the lidar except one broad wash: fine ash settles in hollows, coarse scoria
     # stays on crests, steep cone flanks are redder, and blocky lava and moraine (rough ground)
@@ -442,7 +548,10 @@ def terrain_material(ground_img, data_img, streak_img, img_x0, img_y0, img_size)
     steep = g.mrange(sn.outputs['Z'], 0.93, 0.78, 0.0, 1.0, smooth=True)
     flank = g.mix(g.mrange(g.noise(pos, 0.02, 2.0), 0.3, 0.7), COL['flank'], COL['flank2'])
     base = g.mix(g.math('MULTIPLY', steep, vb=0.6), base, flank)
-    base = g.mix(g.mrange(rough, 0.06, 0.42, 0.0, 0.80, smooth=True), base, COL['lava'])
+    # rough ground (blocky lava, moraine) is a rock field rather than a stain: a grey-brown cast
+    # here, and below, boulders strewn over it as thick as the lidar says the ground is rough
+    rocky = g.mrange(rough, 0.08, 0.50, 0.0, 1.0, smooth=True)
+    base = g.mix(g.math('MULTIPLY', rocky, vb=0.5), base, COL['stone'])
     # mottling at about 10 m and 2 m, and talus streaks down the steeper slopes
     tone = g.math('ADD', g.mrange(g.noise(pos, 0.10, 3.0, 0.55), 0.3, 0.7, -0.06, 0.06),
                   g.mrange(g.noise(pos, 0.5, 2.0, 0.5), 0.3, 0.7, -0.05, 0.05))
@@ -453,12 +562,8 @@ def terrain_material(ground_img, data_img, streak_img, img_x0, img_y0, img_size)
     streak_k = g.node('ShaderNodeValue')
     streak_k.name = 'streak-k'
     streak_k.outputs[0].default_value = 1.0
-    open_slope = g.math('MULTIPLY', streak_k.outputs[0], g.mrange(
+    open_slope = g.math('MULTIPLY', g.math('MULTIPLY', streak_k.outputs[0], near), g.mrange(
         g.math('ABSOLUTE', g.math('SUBTRACT', streaks.outputs['Green'], vb=0.5)), 0.10, 0.25, 1.0, 0.0))
-    # and not in the terrain's edge band, where they would show against the page as a fringe
-    fsep = g.node('ShaderNodeSeparateColor')
-    g.ln.new(fade_value(g, sp.outputs['X'], sp.outputs['Y']), fsep.inputs[0])
-    open_slope = g.math('MULTIPLY', open_slope, g.mrange(fsep.outputs['Red'], 0.55, 0.95, 0.0, 1.0, smooth=True))
     patchy = g.math('MULTIPLY', g.mrange(g.noise(pos, 0.03, 2.0, 0.5), 0.35, 0.65, STREAKS * 0.35, STREAKS), open_slope)
     tone = g.math('ADD', tone, g.math('MULTIPLY', g.math('SUBTRACT', streaks.outputs['Red'], vb=0.5), patchy))
     toned = g.node('ShaderNodeVectorMath')
@@ -471,6 +576,17 @@ def terrain_material(ground_img, data_img, streak_img, img_x0, img_y0, img_size)
     g.ln.new(pos, vor.inputs['Vector'])
     stones = g.mrange(vor.outputs['Distance'], 0.10, 0.22, 1.0, 0.0)
     base = g.mix(g.math('MULTIPLY', stones, vb=0.35), base, COL['stone'])
+    # blocks, 2 to 4 m (what the hero can resolve): one to a 4 m cell where it is rough enough,
+    # each its own shade of dark lava (the bump below gives them a lit side and a shaded one)
+    bvor = g.node('ShaderNodeTexVoronoi', Scale=0.25, Randomness=0.9)
+    g.ln.new(pos, bvor.inputs['Vector'])
+    bsep = g.node('ShaderNodeSeparateColor')
+    g.ln.new(bvor.outputs['Color'], bsep.inputs[0])
+    present = g.math('LESS_THAN', bsep.outputs['Red'], g.math('MULTIPLY', rocky, vb=0.95))
+    radius = g.mrange(bsep.outputs['Green'], 0.0, 1.0, 0.25, 0.48)
+    boulder = g.math('MULTIPLY', present, g.mrange(g.math('DIVIDE', bvor.outputs['Distance'], radius), 0.75, 1.0, 1.0, 0.0))
+    rock = g.mix(bsep.outputs['Blue'], tuple(c * 0.7 for c in COL['lava']), COL['scoria'])
+    base = g.mix(boulder, base, rock)
     # crests catch light, hollows hold shadow: the relief at 2 to 8 m that the mesh is too coarse for
     shade = g.mrange(rel, 0.30, 0.70, 0.72, 1.18)
     shaded = g.node('ShaderNodeVectorMath')
@@ -491,7 +607,13 @@ def terrain_material(ground_img, data_img, streak_img, img_x0, img_y0, img_size)
         run_px = g.math('DIVIDE', g.math('DIVIDE', rise, g.math('MAXIMUM', slope, vb=0.03)), px_m)
         return g.mrange(run_px, half_px - 0.5, half_px + 0.5, 1.0, 0.0)
 
-    lines = g.math('MAXIMUM', g.math('MULTIPLY', contour(10.0, 0.45), vb=0.55), contour(50.0, 0.75))
+    d0, d1 = g.node('ShaderNodeValue'), g.node('ShaderNodeValue')
+    d0.name, d1.name = 'beyond-0', 'beyond-1'
+    d0.outputs[0].default_value, d1.outputs[0].default_value = 1e6, 2e6
+    t = g.math('DIVIDE', g.math('SUBTRACT', cam.outputs['View Distance'], d0.outputs[0]),
+               g.math('SUBTRACT', d1.outputs[0], d0.outputs[0]))
+    tens = g.math('MULTIPLY', contour(10.0, 0.45), g.mrange(t, 0.0, 1.0, 0.55, 0.0, smooth=True))
+    lines = g.math('MAXIMUM', tens, contour(50.0, 0.75))
     built = g.math('MAXIMUM', asphalt, g.math('MAXIMUM', gravel, pads))
     lines = g.math('MULTIPLY', lines, g.math('SUBTRACT', None, built, va=1.0))
     ink = g.node('ShaderNodeVectorMath')
@@ -522,6 +644,9 @@ def terrain_material(ground_img, data_img, streak_img, img_x0, img_y0, img_size)
     fine = g.noise(pos, 0.9, 6.0, 0.62)
     clast = g.math('MULTIPLY', stones, vb=0.6)
     height = g.math('ADD', fine, clast)
+    # each boulder a low dome, so a low sun lights one side and shades the other
+    dome = g.math('MULTIPLY', present, g.mrange(g.math('DIVIDE', bvor.outputs['Distance'], radius), 0.0, 1.0, 6.0, 0.0, smooth=True))
+    height = g.math('ADD', height, dome)
     bump = g.node('ShaderNodeBump', Distance=0.12)
     g.ln.new(g.math('MULTIPLY', smooth, vb=0.55), bump.inputs['Strength'])
     g.ln.new(height, bump.inputs['Height'])
@@ -531,11 +656,8 @@ def terrain_material(ground_img, data_img, streak_img, img_x0, img_y0, img_size)
     return m
 
 
-def aux_material(is_ground, streak_img, img_box):
-    """Auxiliary pass, emission only: R = the terrain fade where the surface stands, G = 1 on ground.
-    The edge is EDGE_GAIN x sharper than the fade raster and follows the land: inside the fade band
-    spurs reach out and gullies pull in (the streak image's green channel), with a 12 m wobble.
-    The 0.5 line, which frames the hero, stays where it was; 'edge-k' = 0 gives the raster's edge."""
+def aux_material(is_ground):
+    """Auxiliary pass, emission only: R = the terrain fade where the surface stands, G = 1 on ground."""
     m = bpy.data.materials.new('aux-ground' if is_ground else 'aux-building')
     _use_nodes(m)
     g = Graph(m)
@@ -547,27 +669,15 @@ def aux_material(is_ground, streak_img, img_box):
     comb = g.node('ShaderNodeCombineColor', Green=1.0 if is_ground else 0.0)
     sep = g.node('ShaderNodeSeparateColor')
     g.ln.new(fade_value(g, sp.outputs['X'], sp.outputs['Y']), sep.inputs[0])
-    fade = sep.outputs['Red']
-    x0, y0, size = img_box
-    u = g.math('DIVIDE', g.math('SUBTRACT', sp.outputs['X'], vb=x0), vb=size)
-    v = g.math('DIVIDE', g.math('SUBTRACT', sp.outputs['Y'], vb=y0), vb=size)
-    tex = g.nd.new('ShaderNodeTexImage')
-    tex.image = streak_img
-    tex.extension = 'EXTEND'
-    tex.interpolation = 'Cubic'
-    g.ln.new(g.node('ShaderNodeCombineXYZ', X=u, Y=v).outputs[0], tex.inputs['Vector'])
-    land = g.node('ShaderNodeSeparateColor')
-    g.ln.new(tex.outputs['Color'], land.inputs[0])
-    k = g.node('ShaderNodeValue')
-    k.name = 'edge-k'
-    k.outputs[0].default_value = 1.0
-    wob = g.mrange(g.noise(geo.outputs['Position'], 0.08, 2.0, 0.5), 0.3, 0.7, -0.04, 0.04)
-    shift = g.math('ADD', g.math('MULTIPLY', g.math('SUBTRACT', land.outputs['Green'], vb=0.5), vb=2 * EDGE_RIDGE), wob)
-    band = g.math('MULTIPLY', g.math('MULTIPLY', fade, g.math('SUBTRACT', None, fade, va=1.0)), vb=4.0)   # 0 inside and out
-    shift = g.math('MULTIPLY', g.math('MULTIPLY', shift, band), k.outputs[0])
-    gain = g.math('ADD', g.math('MULTIPLY', k.outputs[0], vb=EDGE_GAIN - 1.0), vb=1.0)
-    t = g.math('ADD', g.math('MULTIPLY', g.math('ADD', g.math('SUBTRACT', fade, vb=0.5), shift), gain), vb=0.5)
-    g.ln.new(g.mrange(t, 0.0, 1.0, 0.0, 1.0, smooth=True), comb.inputs[0])
+    # and by distance from the camera, so land behind the summit dissolves (see set_beyond)
+    near_d, far_d = g.node('ShaderNodeValue'), g.node('ShaderNodeValue')
+    near_d.name, far_d.name = 'beyond-0', 'beyond-1'
+    near_d.outputs[0].default_value, far_d.outputs[0].default_value = 1e6, 2e6
+    dist = g.node('ShaderNodeCameraData').outputs['View Distance']
+    t = g.math('DIVIDE', g.math('SUBTRACT', dist, near_d.outputs[0]),
+               g.math('SUBTRACT', far_d.outputs[0], near_d.outputs[0]))
+    away = g.mrange(t, 0.0, 1.0, 1.0, 0.0, smooth=True)
+    g.ln.new(g.math('MULTIPLY', sep.outputs['Red'], away), comb.inputs[0])
     g.ln.new(comb.outputs[0], em.inputs['Color'])
     g.ln.new(em.outputs[0], g.nd['Material Output'].inputs['Surface'])
     return m
@@ -734,6 +844,26 @@ def streak_raster(z, mpp, ridge, half_len_m=30.0):
     return img
 
 
+def far_raster(n=2048):
+    """The terrain_raster channels for the whole mountain, from elev_land at 7.5 m (FADE_BOX):
+    R relief at 15 to 40 m, G no roughness (the tiles are too coarse to show it), B the height,
+    A the slope."""
+    x0, y0, size = FADE_BOX
+    xs = x0 + (np.arange(n) + 0.5) / n * size
+    gx, gy = np.meshgrid(xs, y0 + (np.arange(n) + 0.5) / n * size)
+    z = (elev_land(gx, gy) - Z0).astype(np.float32)
+    mpp = size / n
+    rel = np.clip(0.5 + (z - box_mean(z, 2)) * 0.06 + (z - box_mean(z, 6)) * 0.02, 0, 1)
+    zs = box_mean(z, 1)
+    dy, dx = np.gradient(zs, mpp)
+    slope = np.hypot(dx, dy).astype(np.float32)
+    img = bpy.data.images.new('terrain-far', n, n, float_buffer=True, alpha=True)
+    img.colorspace_settings.name = 'Non-Color'
+    img.alpha_mode = 'CHANNEL_PACKED'
+    img.pixels.foreach_set(np.stack([rel, np.zeros_like(rel), zs, slope], -1).ravel())
+    return img
+
+
 # ---------------------------------------------------------------- scene
 scene = bpy.context.scene
 col = scene.collection
@@ -743,40 +873,96 @@ for ob in list(bpy.data.objects):
 t = time.perf_counter()
 ground_img, gx0, gy0, gsize = ground_raster()
 data_img, streak_img = terrain_raster(gx0, gy0, gsize)
-MAT['cinder'] = terrain_material(ground_img, data_img, streak_img, gx0, gy0, gsize)
-MAT['aux-ground'] = aux_material(True, streak_img, (gx0, gy0, gsize))
-MAT['aux-building'] = aux_material(False, streak_img, (gx0, gy0, gsize))
+far_img = far_raster()
+MAT['cinder'] = terrain_material(ground_img, data_img, streak_img, gx0, gy0, gsize, far_img)
+MAT['aux-ground'] = aux_material(True)
+MAT['aux-building'] = aux_material(False)
+
+
+def set_beyond(d0, d1):
+    """Land d0 to d1 metres from the camera fades from opaque to gone (aux pass), and its 10 m
+    contours thin out on the way (they would crowd at a constant width on screen)."""
+    for key in ('aux-ground', 'aux-building'):
+        nodes = MAT[key].node_tree.nodes
+        nodes['beyond-0'].outputs[0].default_value, nodes['beyond-1'].outputs[0].default_value = d0, d1
+    nodes = MAT['cinder'].node_tree.nodes
+    nodes['beyond-0'].outputs[0].default_value, nodes['beyond-1'].outputs[0].default_value = d0 - 900.0, d0 + 300.0
 
 
 def map_look(on):
-    """Top-down locator: no streaks (at 1.9 m a pixel they alias into wood grain) and the fade
-    raster's soft edge (a crisp edge shows the hull's straight sides)."""
+    """Top-down locator: no streaks (at 1.9 m a pixel they alias into wood grain), and the
+    summit area's fade instead of the mountain's."""
     MAT['cinder'].node_tree.nodes['streak-k'].outputs[0].default_value = 0.0 if on else 1.0
-    for key in ('aux-ground', 'aux-building'):
-        MAT[key].node_tree.nodes['edge-k'].outputs[0].default_value = 0.0 if on else 1.0
+    set_fade(LOCATOR_FADE if on else LAND_FADE)
+    if on:
+        set_beyond(1e6, 2e6)
 TIMES = dict(raster=time.perf_counter() - t)
 
 
-def build_terrain(grid):
-    xs = np.arange(CX - R1 - grid, CX + R1 + grid * 1.5, grid)
-    ys = np.arange(CY - R1 - grid, CY + R1 + grid * 1.5, grid)
-    nx, ny = len(xs), len(ys)
-    gx, gy = np.meshgrid(xs, ys)
-    gz = elev(gx, gy) - Z0
-    verts = np.column_stack([gx.ravel(), gy.ravel(), gz.ravel()])
-    ii, jj = np.meshgrid(np.arange(nx - 1), np.arange(ny - 1))
-    keep = ((xs[ii] + grid / 2 - CX) ** 2 + (ys[jj] + grid / 2 - CY) ** 2) <= (R1 + grid * 2) ** 2
-    # drop ground that is fully faded and too far out to shade what shows
+def _up(a):
+    return a.repeat(2, 0).repeat(2, 1)
+
+
+def build_terrain(scale=1):
+    """One mesh of rings around the summit area (RINGS), each twice as coarse as the one inside
+    it. Ring k is a union of ring k+1's cells, so its outer edge runs along the coarser grid; there
+    its in-between vertices are set on the coarser edge, and the rings meet without cracks.
+    scale > 1 coarsens every ring (quick previews)."""
     m = HULL_D.shape[0]
-    fi = np.clip(((xs[ii] + grid / 2 - FADE_BOX[0]) / FADE_BOX[2] * m).astype(int), 0, m - 1)
-    fj = np.clip(((ys[jj] + grid / 2 - FADE_BOX[1]) / FADE_BOX[2] * m).astype(int), 0, m - 1)
-    keep &= HULL_D[fj, fi] < FADE_OUT + 160.0
-    a = (jj * nx + ii)[keep]
-    quads = np.column_stack([a, a + 1, a + nx + 1, a + nx])
+
+    def hull_d(x, y):
+        i = np.clip(((x - FADE_BOX[0]) / FADE_BOX[2] * m).astype(np.int32), 0, m - 1)
+        j = np.clip(((y - FADE_BOX[1]) / FADE_BOX[2] * m).astype(np.int32), 0, m - 1)
+        return HULL_D[j, i]
+
+    # region[k]: what rings 0..k cover, as cells of ring k+1's spacing over the whole square
+    region, prev = [], None
+    for k, (spacing, reach) in enumerate(RINGS):
+        c = 2 * spacing * scale
+        centres = -MESH_HALF + c / 2 + c * np.arange(int(2 * MESH_HALF / c))
+        r = hull_d(CX + centres[None, :], CY + centres[:, None]) < reach
+        if prev is not None:   # always holds everything inside it
+            n = prev.shape[0] // 2
+            r |= prev.reshape(n, 2, n, 2).any((1, 3))
+        region.append(r)
+        prev = r
+    keys, zs, quads, base = [], [], [], 0
+    for k, (spacing, _) in enumerate(RINGS):
+        st = spacing * scale
+        cover = _up(region[k])                                  # rings 0..k, in this ring's cells
+        cells = cover & ~region[k - 1] if k else cover          # this ring's own cells
+        jj, ii = np.nonzero(cells.any(1))[0], np.nonzero(cells.any(0))[0]
+        j0, j1, i0, i1 = jj[0], jj[-1] + 1, ii[0], ii[-1] + 1   # crop to them
+        cells, cover = cells[j0:j1, i0:i1], np.pad(cover, 1)[j0:j1 + 2, i0:i1 + 2]
+        nj, ni = cells.shape
+        vi, vj = i0 + np.arange(ni + 1), j0 + np.arange(nj + 1)    # vertex indices in the full square
+        gu, gv = np.meshgrid(-MESH_HALF + vi * st, -MESH_HALF + vj * st)
+        z = elev_land(CX + gu, CY + gv) - Z0
+        # vertices on the edge of what rings 0..k cover, between two of the coarser ring's: on the
+        # straight line between them
+        around = cover[:-1, :-1].astype(np.int8) + cover[1:, :-1] + cover[:-1, 1:] + cover[1:, 1:]
+        edge = (around > 0) & (around < 4)
+        oi, oj = (vi % 2 == 1)[None, :], (vj % 2 == 1)[:, None]
+        snap_i, snap_j = edge & oi & ~oj, edge & oj & ~oi
+        zp = np.pad(z, 1, mode='edge')
+        z = np.where(snap_i, (zp[1:-1, :-2] + zp[1:-1, 2:]) / 2, z)
+        z = np.where(snap_j, (zp[:-2, 1:-1] + zp[2:, 1:-1]) / 2, z)
+        cj, ci = np.nonzero(cells)
+        a_ = cj * (ni + 1) + ci
+        quads.append(np.column_stack([a_, a_ + 1, a_ + ni + 2, a_ + ni + 1]) + base)
+        keys.append(np.column_stack([gu.ravel(), gv.ravel()]))
+        zs.append(z.ravel())
+        base += (ni + 1) * (nj + 1)
+    keys, zs, quads = np.concatenate(keys), np.concatenate(zs), np.concatenate(quads)
+    # one vertex per position: rings share the corners where they meet, so shading runs on
     used = np.unique(quads)
-    remap = -np.ones(nx * ny, int)
-    remap[used] = np.arange(len(used))
-    verts, quads = verts[used], remap[quads]
+    kk = np.round(keys[used]).astype(np.int64)
+    _, first, inv = np.unique(kk[:, 0] * 1_000_003 + kk[:, 1], return_index=True, return_inverse=True)
+    remap = -np.ones(len(keys), np.int64)
+    remap[used] = inv.ravel()
+    pos = used[first]
+    verts = np.column_stack([CX + keys[pos, 0], CY + keys[pos, 1], zs[pos]])
+    quads = remap[quads]
     me = bpy.data.meshes.new('terrain')
     me.vertices.add(len(verts))
     me.vertices.foreach_set('co', verts.astype(np.float32).ravel())
@@ -791,7 +977,6 @@ def build_terrain(grid):
     col.objects.link(ob)
     me.materials.append(MAT['cinder'])
     return ob, len(quads)
-
 
 
 # ---------------------------------------------------------------- buildings
@@ -1268,9 +1453,10 @@ t = time.perf_counter()
 build_facilities()
 TIMES['facilities'] = time.perf_counter() - t
 SUMMIT_XY = ll2xy(19.8207, -155.4681)   # the summit cone stays in the picture
-HULL, FADE, HULL_D = build_fade([(v[0], v[1]) for v in BASES.values()] + [SUMMIT_XY])
+HULL, SUMMIT_FADE, LOCATOR_FADE, LAND_FADE, HULL_D = build_fade([(v[0], v[1]) for v in BASES.values()] + [SUMMIT_XY])
+set_fade(LAND_FADE)
 t = time.perf_counter()
-terrain, N_QUADS = build_terrain(GRID_M * (2.4 if PREVIEW and not PREVIEW_FULL else 1.0))
+terrain, N_QUADS = build_terrain(2 if PREVIEW and not PREVIEW_FULL else 1)
 TIMES['terrain'] = time.perf_counter() - t
 
 # ---------------------------------------------------------------- cameras (poses)
@@ -1418,7 +1604,7 @@ def fade_contour(level, n_dir=180):
     """Points where the terrain's opacity falls to `level`, marching out from the hull centre."""
     cx, cy = centroid(HULL)
     x0, y0, size = FADE_BOX
-    m = FADE.shape[0]
+    m = SUMMIT_FADE.shape[0]
     out = []
     for a in np.linspace(0, 2 * math.pi, n_dir, endpoint=False):
         dist = 0.0
@@ -1426,7 +1612,7 @@ def fade_contour(level, n_dir=180):
             x, y = cx + dist * math.cos(a), cy + dist * math.sin(a)
             i = min(max(int((x - x0) / size * m), 0), m - 1)
             j = min(max(int((y - y0) / size * m), 0), m - 1)
-            if FADE[j, i] < level:
+            if SUMMIT_FADE[j, i] < level:
                 break
             dist += 4.0
         out.append(Vector((x, y, zloc(x, y))))
@@ -1459,6 +1645,7 @@ def frame_hero(cam, az, el, lens, w, h):
     cam.location = target + dist * vd
     bpy.context.view_layer.update()
     pts = [world_to_camera_view(scene, cam, q) for q in RING]
+    set_beyond(dist + BEYOND[0], dist + BEYOND[1])
     return target, dist, 1 - max(q.y for q in pts)
 
 
@@ -1572,14 +1759,23 @@ def write_rgba(path, a):
                     '-frames:v', '1', path], input=raw, check=True)
 
 
-def edge_ramp(w, h, side=0.05, bottom=0.04):
-    """Soft left, right and bottom edges, so the image never ends in a hard line."""
+def edge_ramp(w, h, side=0.16, top=None, bottom=0.30):
+    """Soft edges, so the image never ends in a line: the hero's land runs off the left and right
+    and its foot dissolves into the page above the title. top = (row, width) also fades the top
+    and bottom = (row, width) a band ending at that row (both as fractions of the height)."""
     x = (np.arange(w) + 0.5) / w
     y = (np.arange(h) + 0.5) / h
-    sx = np.clip(np.minimum(x, 1 - x) / side, 0, 1)
-    sy = np.clip((1 - y) / bottom, 0, 1)
-    sx, sy = sx * sx * (3 - 2 * sx), sy * sy * (3 - 2 * sy)
+    sx = ease(np.minimum(x, 1 - x) / side)
+    if isinstance(bottom, tuple):
+        sy = ease((bottom[0] - y) / bottom[1])
+    else:
+        sy = ease((1 - y) / bottom)
+    if top:
+        sy = sy * ease((y - top[0]) / top[1])
     return sy[:, None] * sx[None, :]
+
+
+LOC_EDGES = dict(side=0.08, top=(0.10, 0.08), bottom=(0.88, 0.08))   # the page shows rows 10 to 88 (locator.html)
 
 
 PAGE = np.array([7, 8, 11], np.float32) / 255   # the site's background, #07080B
@@ -1597,7 +1793,7 @@ def downsample(c, k):
     return pm
 
 
-def with_fade(color_png, aux_png, out_png, edges=True, down=1):
+def with_fade(color_png, aux_png, out_png, edges=True, down=1, **ramp):
     """alpha = render alpha x the terrain fade (aux red) x soft image edges, averaged down by
     `down` (supersampling).
     Alpha is quantized to 64 steps (1.6% opacity each, invisible over the dark page): a
@@ -1606,7 +1802,7 @@ def with_fade(color_png, aux_png, out_png, edges=True, down=1):
     c = read_rgba(color_png)
     c[..., 3] *= read_rgba(aux_png)[..., 0]
     if edges:
-        c[..., 3] *= edge_ramp(c.shape[1], c.shape[0])
+        c[..., 3] *= edge_ramp(c.shape[1], c.shape[0], **ramp)
     c = downsample(c, down)
     c[..., 3] = np.round(c[..., 3] * 64) / 64
     w = np.clip(c[..., 3:] / 0.04, 0, 1)
@@ -1652,6 +1848,10 @@ if PREVIEW:
     os.makedirs(look_dir, exist_ok=True)
     pw, ph = (HERO_W, HERO_H) if PREVIEW_FULL else (1440, 640)
     ss = SS if PREVIEW_FULL else 1
+    if BORDER:
+        r.use_border, r.use_crop_to_border = True, True
+        r.border_min_x, r.border_max_x = BORDER[0], BORDER[2]
+        r.border_min_y, r.border_max_y = 1 - BORDER[3], 1 - BORDER[1]
     for az, el, lens in PREVIEW:
         frame_hero(hero, az, el, lens, pw, ph)
         aux = os.path.join(WORK, 'aux.png')
@@ -1662,8 +1862,9 @@ if PREVIEW:
             raw = os.path.join(WORK, name + '-raw.png')
             secs = render(hero, pw * ss, ph * ss, raw, out_w=pw)
             out = os.path.join(look_dir, name + '.png')
-            with_fade(raw, aux, out, down=ss)
+            with_fade(raw, aux, out, edges=not BORDER, down=ss)
             print('PREVIEW', out, round(secs, 1), 's')
+    r.use_border = False
     if '--locator' in ARGS:
         map_look(True)
         light_state('afternoon', 0.0)
@@ -1672,7 +1873,7 @@ if PREVIEW:
         raw, aux = os.path.join(WORK, 'loc-raw.png'), os.path.join(WORK, 'loc-aux.png')
         render(top, LOC_SIZE * SS, LOC_SIZE * SS, raw, out_w=LOC_SIZE)
         aux_pass(top, LOC_SIZE * SS, LOC_SIZE * SS, aux)
-        with_fade(raw, aux, os.path.join(look_dir, 'locator.png'), edges=False, down=SS)
+        with_fade(raw, aux, os.path.join(look_dir, 'locator.png'), down=SS, **LOC_EDGES)
         print('PREVIEW', os.path.join(look_dir, 'locator.png'))
     print('TIMES', {k: round(v, 2) for k, v in TIMES.items()}, 'quads', N_QUADS)
     shutil.rmtree(WORK, ignore_errors=True)
@@ -1719,7 +1920,7 @@ aux_top = os.path.join(WORK, 'aux-top.png')
 png = os.path.join(WORK, 'locator.png')
 timings['locator'] = render(top, LOC_SIZE * SS, LOC_SIZE * SS, raw, out_w=LOC_SIZE)
 aux_pass(top, LOC_SIZE * SS, LOC_SIZE * SS, aux_top)
-with_fade(raw, aux_top, png, edges=False, down=SS)
+with_fade(raw, aux_top, png, down=SS, **LOC_EDGES)
 loc_bytes = webp(png, os.path.join(OUT_DIR, 'locator.webp'), 88)
 
 # ---------------------------------------------------------------- map data
@@ -1799,6 +2000,7 @@ summit_map = dict(
     locator=dict(src='/3d/locator.webp', size=LOC_SIZE, center=[round(clat, 6), round(clon, 6)], span_m=LOC_SPAN,
                  fade_m=[R0, R1], light=dict(alt=40, az=315), wedges=loc_wedges),
     sources=dict(attribution=['Terrain: USGS 3DEP 1 m lidar DEM (NOAA 2017 Hawaii Island survey)',
+                              'Surrounding terrain: AWS Terrain Tiles (USGS 3DEP-derived)',
                               'Footprints and positions: © OpenStreetMap contributors, ODbL 1.0']),
 )
 json.dump(summit_map, open(MAP_JSON, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
