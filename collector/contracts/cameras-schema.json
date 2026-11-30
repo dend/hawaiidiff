@@ -67,6 +67,12 @@
               "http://camera-server.local/cam01/current.jpg"
             ]
           },
+          "mirror": {
+            "description": "Id of the camera on the Maunakea Weather Center's camera page (mkwc.ifa.hawaii.edu/current/cams), whose copy of the image the collector uses when uri fails",
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "examples": ["ukirt", "subaru-N", "irtfC159"]
+          },
           "description": {
             "description": "Optional text description of the camera location or view (optional)",
             "type": "string",
@@ -75,6 +81,70 @@
               "North-facing view from the summit of Mauna Kea",
               "Wide-angle view of the Subaru Telescope complex"
             ]
+          },
+          "facility": {
+            "description": "Id in data/facilities.json of the facility the camera is mounted on (used for map pins)",
+            "type": "string",
+            "pattern": "^[a-z0-9-]+$"
+          },
+          "operator": {
+            "description": "Id in data/facilities.json of the observatory that runs the camera, when it differs from the facility it is mounted on",
+            "type": "string",
+            "pattern": "^[a-z0-9-]+$"
+          },
+          "group": {
+            "description": "What the picture shows: observatories (domes, telescopes, antennas and their buildings), landscape (the land, distant mountains, towns and the cloud sea) or sky (all-sky cameras)",
+            "type": "string",
+            "enum": ["observatories", "landscape", "sky"]
+          },
+          "kind": {
+            "description": "fixed camera, pan-tilt-zoom camera whose framing can change, or all-sky (zenith) camera",
+            "type": "string",
+            "enum": ["fixed", "ptz", "allsky"]
+          },
+          "bearing_deg": {
+            "description": "Centre of the view in degrees from true north (omitted for cameras looking straight up or of unknown aim)",
+            "type": "number",
+            "minimum": 0,
+            "exclusiveMaximum": 360
+          },
+          "hfov_deg": {
+            "description": "Approximate horizontal field of view in degrees",
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "maximum": 360
+          },
+          "lat": {
+            "description": "Camera latitude (WGS84), best estimate",
+            "type": "number",
+            "minimum": -90,
+            "maximum": 90
+          },
+          "lon": {
+            "description": "Camera longitude (WGS84), best estimate",
+            "type": "number",
+            "minimum": -180,
+            "maximum": 180
+          },
+          "elevation_m": {
+            "description": "Camera elevation above sea level in metres, best estimate",
+            "type": "number"
+          },
+          "looks_toward": {
+            "description": "Short phrase naming what is in view",
+            "type": "string",
+            "maxLength": 120,
+            "examples": ["Keck II and Keck I", "Mauna Loa, 41 km"]
+          },
+          "keepout": {
+            "description": "Normalized [x0, y0, x1, y1] rectangles covering burned-in text, timestamps and logos",
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": { "type": "number", "minimum": 0, "maximum": 1 },
+              "minItems": 4,
+              "maxItems": 4
+            }
           }
         },
         "additionalProperties": false

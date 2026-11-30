@@ -31,7 +31,11 @@ jobs:
         run: |
           cd collector
           ./fetch-snapshots.sh
-          
+
+      # Sun and Moon state for every snapshot time (Python stdlib only), read by the site build
+      - name: Compute sky state
+        run: python3 tools/sky_state.py
+
       # Signed commit through the API, merged through a PR (required by the branch rulesets).
       # The helper exits without a commit when nothing is staged.
       - name: Commit snapshots
@@ -39,7 +43,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          git add archive/ static/images/
+          git add archive/ static/images/ data/sky.json
           bash .github/scripts/commit-signed.sh \
             "bot/snapshots-${{ github.run_id }}-${{ github.run_attempt }}" \
             "Update camera snapshots - $(date -u '+%Y-%m-%d %H:%M UTC')" \
