@@ -16,7 +16,7 @@ A static website that displays real-time snapshots from telescope cameras on Mau
 
 - [Hugo](https://gohugo.io/installation/) extended edition, v0.158.0 or later (the deploy workflow uses v0.168.0). The extended edition makes the WebP thumbnails, and `js.Build` bundles the JavaScript without Node.
 - Python 3 (standard library only) for `tools/sky_state.py`
-- Blender 5.2 (optional, only to re-render the summit model with `tools/3d/build_summit.py` or the mark and favicons with `tools/3d/build_mark.py`)
+- Blender 5.2 (optional, only to re-render the summit model with `tools/3d/build_summit.py` or the mark, favicons and social card with `tools/3d/build_mark.py`)
 - Bash shell (for snapshot collection script)
 - `jq` (JSON processor)
 - `cwebp` (for WebP image conversion)
@@ -154,7 +154,7 @@ hawaiidiff/
 │   └── images/          # Hugo build - LAST 11 snapshots only (per camera)
 ├── tools/
 │   ├── sky_state.py     # Writes data/sky.json
-│   └── 3d/              # Blender pipeline for the summit model and the mark (inputs in tools/3d/inputs/)
+│   └── 3d/              # Blender pipeline for the summit model, the mark and the social card (inputs in tools/3d/inputs/)
 ├── hugo.toml            # Hugo configuration
 └── README.md
 ```

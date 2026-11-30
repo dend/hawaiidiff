@@ -35,7 +35,7 @@
   {{- if eq $out "" }}{{ $out = truncate 160 $para }}{{ else if not (strings.HasSuffix $out ".") }}{{ $out = printf "%s." $out }}{{ end -}}
   {{- $desc = $out -}}
 {{- end -}}
-{{- $image := $opts.image | default (dict "src" ("brand/og.jpg" | absURL) "w" 1200 "h" 630 "alt" "A 3D model of the summit of Mauna Kea and its observatories, with the HawaiiDiff mark") -}}
+{{- $image := $opts.image | default (dict "src" ("brand/og.jpg" | absURL) "w" 1200 "h" 630 "alt" "The summit of Mauna Kea and its observatories at dusk, standing above a sea of clouds under the first stars, with the HawaiiDiff name") -}}
 <!DOCTYPE html>
 <html lang="{{ $ctx.Site.Language.Locale }}" data-sky="{{ partial "summit-state.html" $lastRun }}"{{ with $lastRun }}{{ if .phase }} style="--sun-x: {{ printf "%.1f" (div (float .sun_az) 3.6) }}%"{{ end }}{{ end }}>
 <head>
