@@ -29,4 +29,6 @@ If a camera shows an old or broken image, or something on the site looks wrong, 
 
 ## License
 
-[MIT](LICENSE)
+The code is under the [MIT License](LICENSE). The license does not cover the camera images.
+
+The camera images belong to the observatories and organizations that operate the cameras. HawaiiDiff collects and shows them only as a historical record of conditions on the summit. HawaiiDiff claims no ownership of the images and gives no permission to reuse or redistribute them. To use an image, contact the observatory that operates the camera.
