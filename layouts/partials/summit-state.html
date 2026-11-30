@@ -1,0 +1,21 @@
+{{- /*
+  Which pre-rendered lighting state of the summit model matches a frame's sky, following
+  the state_rule in data/summit-map.json (tools/3d/build_summit.py). Context: a frame from
+  snapshot-index (may be false). Returns dawn, morning, midday, afternoon, dusk, moonlit or night.
+*/ -}}
+{{- $state := "afternoon" -}}
+{{- with . -}}
+  {{- if .phase -}}
+    {{- $east := lt .sun_az 180.0 -}}
+    {{- if ge .sun 35.0 -}}
+      {{- $state = "midday" -}}
+    {{- else if ge .sun 10.0 -}}
+      {{- $state = cond $east "morning" "afternoon" -}}
+    {{- else if ge .sun -6.0 -}}
+      {{- $state = cond $east "dawn" "dusk" -}}
+    {{- else -}}
+      {{- $state = cond (and (gt .moon 5.0) (gt .illum 0.25)) "moonlit" "night" -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
+{{- return $state -}}

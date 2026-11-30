@@ -1,0 +1,292 @@
+/**
+ * The summit hero. Observatory labels are placed so that none overlaps another label, a
+ * building or another label's leader line. Picking an observatory dims the others and opens
+ * its cameras in the panel under the model; pointing at a camera there (or at its card on the
+ * wall) reveals the wedge of what it sees.
+ */
+
+const GAP = 6;          // px kept clear around every label
+const LIFTS = [16, 36, 56, 78, 100, 124, 150];
+const FADE = 48;        // px, the scroller's edge fade on phones (main.css .summit-scroll.is-scrollable)
+
+function intersects(a, b, pad = 0) {
+  return a.left < b.right + pad && a.right > b.left - pad && a.top < b.bottom + pad && a.bottom > b.top - pad;
+}
+
+function pair(value) {
+  return value.split(',').map(Number);
+}
+
+/** Whether a leader line (x1, y1)–(x2, y2) passes through a box */
+function segmentHits(s, r, pad) {
+  for (let t = 0; t <= 1; t += 0.02) {
+    const x = s.x1 + (s.x2 - s.x1) * t;
+    const y = s.y1 + (s.y2 - s.y1) * t;
+    if (x > r.left - pad && x < r.right + pad && y > r.top - pad && y < r.bottom + pad) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/** Whether two leader lines cross */
+function segmentsCross(a, b) {
+  const side = (s, x, y) => Math.sign((s.x2 - s.x1) * (y - s.y1) - (s.y2 - s.y1) * (x - s.x1));
+  return side(a, b.x1, b.y1) * side(a, b.x2, b.y2) < 0 && side(b, a.x1, a.y1) * side(b, a.x2, a.y2) < 0;
+}
+
+export function initSummit() {
+  const root = document.querySelector('[data-summit]');
+  if (!root) {
+    return;
+  }
+  const stage = root.querySelector('.summit-stage');
+  const scroller = root.querySelector('[data-summit-scroll]');
+  const leaders = root.querySelector('.summit-leaders');
+  const panel = root.querySelector('.facility-panel');
+  const panelTitle = panel.querySelector('[data-panel-title]');
+  const labels = Array.from(root.querySelectorAll('.facility-label'));
+  const dots = new Map(Array.from(root.querySelectorAll('[data-dot]')).map(dot => [dot.dataset.dot, dot]));
+  const wedges = new Map(Array.from(root.querySelectorAll('[data-wedge]')).map(wedge => [wedge.dataset.wedge, wedge]));
+  let selected = null;
+
+  // ---- Label layout --------------------------------------------------------------------
+
+  function layout() {
+    const width = stage.clientWidth;
+    const height = stage.clientHeight;
+    if (!width || !height) {
+      return;
+    }
+    const items = labels.map(label => {
+      const [ax, ay] = pair(label.dataset.at);
+      const [tx, ty] = pair(label.dataset.top);
+      const base = { x: ax / 100 * width, y: ay / 100 * height };
+      const top = { x: tx / 100 * width, y: ty / 100 * height };
+      // The building itself is an obstacle for every other label
+      const half = Math.max(10, (base.y - top.y) * 0.9);
+      const building = { left: top.x - half, right: top.x + half, top: top.y - 4, bottom: base.y + 2 };
+      return { label, base, top, building, count: Number(label.dataset.count || 0) };
+    });
+
+    // Labels stay below the masthead, which overlaps the render's empty sky
+    const masthead = document.querySelector('.masthead');
+    const minTop = masthead ? Math.max(4, masthead.getBoundingClientRect().bottom - stage.getBoundingClientRect().top + 10) : 4;
+    const placed = [];
+    const pending = new Set(items);
+    const segments = [];
+    const lines = [];
+    items
+      .sort((a, b) => b.count - a.count || a.top.x - b.top.x)
+      .forEach(item => {
+        item.label.style.left = '0px';
+        item.label.style.top = '0px';
+        const w = item.label.offsetWidth;
+        const h = item.label.offsetHeight;
+        const leaderTo = box => ({
+          x1: item.top.x,
+          y1: item.top.y,
+          x2: Math.min(box.right - 3, Math.max(box.left + 3, item.top.x)),
+          y2: box.bottom
+        });
+        // The lowest slot that is clear of everything; failing that, the least bad one, where
+        // covering another label is worst and a leader through a label next
+        let best = null;
+        let bestCost = Infinity;
+        // Label tops from low to high, ending with the highest the headline allows
+        const tops = LIFTS.map(lift => item.top.y - lift - h).filter(top => top >= minTop);
+        if (item.top.y - LIFTS[0] - h >= minTop && !tops.includes(minTop)) {
+          tops.push(minTop);
+        }
+        // Shifts beside the building first; further out only if none of those is clear
+        const passes = [[0, -w / 2 - 4, w / 2 + 4, -w - 8, w + 8], [-1.5 * w - 12, 1.5 * w + 12]];
+        for (const shifts of passes) {
+          for (const top of tops) {
+            for (const shift of shifts) {
+              const left = Math.min(width - w - 4, Math.max(4, item.top.x - w / 2 + shift));
+              const box = { left, right: left + w, top, bottom: top + h };
+              const leader = leaderTo(box);
+              const cost = 8 * placed.filter(other => intersects(box, other)).length
+                + 4 * placed.filter(other => segmentHits(leader, other, 1)).length
+                // a leader running past another observatory's dot reads as that one's
+                + 4 * items.filter(other => other !== item && segmentHits(leader, { left: other.base.x - 10, right: other.base.x + 10, top: other.base.y - 10, bottom: other.base.y + 10 }, 0)).length
+                + 2 * segments.filter(segment => segmentHits(segment, box, 2)).length
+                + 2 * segments.filter(segment => segmentsCross(segment, leader)).length
+                + placed.filter(other => intersects(box, other, GAP)).length
+                + items.filter(other => other !== item && intersects(box, other.building, 2)).length
+                // keep clear of the way up from buildings whose labels are still to come
+                + 3 * [...pending].filter(other => other !== item && intersects(box, { left: other.top.x - 2, right: other.top.x + 2, top: minTop, bottom: other.top.y })).length;
+              if (cost < bestCost) {
+                best = { box, leader };
+                bestCost = cost;
+              }
+              if (cost === 0) {
+                break;
+              }
+            }
+            if (bestCost === 0) {
+              break;
+            }
+          }
+          if (bestCost === 0) {
+            break;
+          }
+        }
+        if (!best) {
+          // No slot below the headline at all: take the highest one directly above
+          const left = Math.min(width - w - 4, Math.max(4, item.top.x - w / 2));
+          const lift = LIFTS[LIFTS.length - 1];
+          const box = { left, right: left + w, top: Math.max(minTop, item.top.y - lift - h), bottom: Math.max(minTop + h, item.top.y - lift) };
+          best = { box, leader: leaderTo(box) };
+        }
+        placed.push(best.box);
+        pending.delete(item);
+        segments.push(best.leader);
+        item.label.style.left = `${best.box.left}px`;
+        item.label.style.top = `${best.box.top}px`;
+        item.label.classList.add('is-placed');
+        const { x1, y1, x2, y2 } = best.leader;
+        lines.push(`<line data-for="${item.label.dataset.facility}" x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}"/>`);
+      });
+
+    leaders.setAttribute('viewBox', `0 0 ${width} ${height}`);
+    leaders.innerHTML = lines.join('');
+    edges();
+  }
+
+  // ---- Selection -----------------------------------------------------------------------
+
+  function setWedge(id, on, soft = false) {
+    const wedge = wedges.get(id);
+    if (!wedge) {
+      return;
+    }
+    wedge.classList.toggle('is-on', on && !soft);
+    wedge.classList.toggle('is-soft', on && soft);
+  }
+
+  function facilityWedges(id) {
+    return Array.from(panel.querySelectorAll(`[data-panel="${id}"] [data-wedge-for]`)).map(link => link.dataset.wedgeFor);
+  }
+
+  function select(id) {
+    if (selected) {
+      facilityWedges(selected).forEach(camera => setWedge(camera, false));
+    }
+    selected = id;
+    root.classList.toggle('has-selection', Boolean(id));
+    labels.forEach(label => {
+      const on = label.dataset.facility === id;
+      label.classList.toggle('is-selected', on);
+      label.setAttribute('aria-expanded', String(on));
+    });
+    leaders.querySelectorAll('line').forEach(line => line.classList.toggle('is-selected', line.dataset.for === id));
+    dots.forEach((dot, key) => dot.classList.toggle('is-selected', key === id));
+    panel.querySelectorAll('[data-panel]').forEach(body => {
+      body.hidden = body.dataset.panel !== id;
+    });
+    if (!id) {
+      panel.hidden = true;
+      return;
+    }
+    const body = panel.querySelector(`[data-panel="${id}"]`);
+    panelTitle.textContent = body?.dataset.title || id;
+    facilityWedges(id).forEach(camera => setWedge(camera, true, true));
+    panel.hidden = false;
+    const smooth = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    // On a phone the model scrolls sideways: bring the chosen label to the middle
+    const label = labels.find(item => item.dataset.facility === id);
+    if (label && scroller.scrollWidth > scroller.clientWidth) {
+      scroller.scrollTo({ left: label.offsetLeft + label.offsetWidth / 2 - scroller.clientWidth / 2, behavior: smooth ? 'smooth' : 'auto' });
+    }
+    // The panel always opens in the same place, under the model. Bring it on screen, but
+    // never so far that its title scrolls away.
+    const box = panel.getBoundingClientRect();
+    if (box.bottom > window.innerHeight) {
+      const by = Math.min(box.bottom - window.innerHeight + 16, box.top - 16);
+      window.scrollBy({ top: by, behavior: smooth ? 'smooth' : 'auto' });
+    }
+  }
+
+  // A label, its leader and its dot are one callout: pointing at the label lights all three
+  labels.forEach(label => {
+    const id = label.dataset.facility;
+    const light = on => {
+      leaders.querySelector(`line[data-for="${id}"]`)?.classList.toggle('is-hover', on);
+      dots.get(id)?.classList.toggle('is-hover', on);
+    };
+    // a mouse or the keyboard, not a tap: a tap has no 'leave', so the callout would stay lit
+    label.addEventListener('pointerenter', event => event.pointerType === 'mouse' && light(true));
+    label.addEventListener('pointerleave', () => light(false));
+    label.addEventListener('focus', () => label.matches(':focus-visible') && light(true));
+    label.addEventListener('blur', () => light(false));
+    label.addEventListener('click', event => {
+      event.stopPropagation();
+      select(selected === id ? null : id);
+    });
+  });
+  panel.querySelector('.panel-close').addEventListener('click', () => select(null));
+  stage.addEventListener('click', () => select(null));
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && selected) {
+      const label = labels.find(item => item.dataset.facility === selected);
+      select(null);
+      label?.focus();
+    }
+  });
+
+  // Camera rows in the panel and cards on the wall both reveal a wedge
+  const pointers = [
+    ...Array.from(panel.querySelectorAll('[data-wedge-for]')).map(element => [element, element.dataset.wedgeFor]),
+    ...Array.from(document.querySelectorAll('.tile[data-camera]')).map(element => [element, element.dataset.camera])
+  ];
+  pointers.forEach(([element, id]) => {
+    if (!wedges.has(id)) {
+      return;
+    }
+    const soft = () => selected && facilityWedges(selected).includes(id);
+    ['mouseenter', 'focus'].forEach(type => element.addEventListener(type, () => setWedge(id, true)));
+    ['mouseleave', 'blur'].forEach(type => element.addEventListener(type, () => setWedge(id, Boolean(soft()), true)));
+  });
+
+  // ---- Sizing --------------------------------------------------------------------------
+
+  // On narrow screens the stage is wider than the screen. The scroller's edges fade where
+  // there is more to see, and a label the edge or its fade would cut waits off screen until it
+  // is clear of both (its dot stays). Called by layout(), which redraws the leaders.
+  function edges() {
+    const max = scroller.scrollWidth - scroller.clientWidth;
+    scroller.classList.toggle('is-scrollable', max > 1);
+    scroller.classList.toggle('at-start', scroller.scrollLeft <= 1);
+    scroller.classList.toggle('at-end', scroller.scrollLeft >= max - 1);
+    // the clear view ends where an edge fade begins
+    const left = scroller.scrollLeft;
+    const from = left + (left > 1 ? FADE : 0);
+    const to = left + scroller.clientWidth - (left < max - 1 ? FADE : 0);
+    labels.forEach(label => {
+      const cut = max > 1 && (label.offsetLeft < from || label.offsetLeft + label.offsetWidth > to);
+      label.classList.toggle('is-cut', cut);
+      leaders.querySelector(`line[data-for="${label.dataset.facility}"]`)?.classList.toggle('is-cut', cut);
+    });
+  }
+
+  // Start at the centre of the summit
+  if (scroller.scrollWidth > scroller.clientWidth) {
+    scroller.scrollLeft = (scroller.scrollWidth - scroller.clientWidth) / 2;
+    const hint = root.querySelector('[data-summit-hint]');
+    if (hint) {
+      hint.hidden = false;
+    }
+  }
+  scroller.addEventListener('scroll', edges, { passive: true });
+
+  let timer = 0;
+  window.addEventListener('resize', () => {
+    clearTimeout(timer);
+    timer = setTimeout(layout, 120);
+  });
+  if (document.fonts?.ready) {
+    document.fonts.ready.then(layout);
+  }
+  layout();
+}

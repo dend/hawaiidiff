@@ -1,0 +1,34 @@
+{{- /*
+  Where one camera stands: the top-down summit render with the camera's position and view
+  wedge. The map shows rows 10 to 88 of the square render, where the summit is (the CSS crops
+  the image the same way). Context: dict "camera" (data/cameras.json entry). Cameras off the summit map (VLBA,
+  Hale Pōhaku, Mauna Loa) get no map.
+*/ -}}
+{{- $camera := .camera -}}
+{{- with index site.Data "summit-map" -}}
+{{- with .locator -}}
+{{- $loc := . -}}
+{{- $wedge := index ($loc.wedges | default dict) $camera.id -}}
+{{- $pin := false -}}
+{{- if and $camera.lat $camera.lon $loc.center $loc.span_m -}}
+  {{- /* Equirectangular is exact enough over 1.3 km; cos(19.82°) = 0.9408 */ -}}
+  {{- $dx := mul (sub (float $camera.lon) (index $loc.center 1)) (mul 111320.0 0.9408) -}}
+  {{- $dy := mul (sub (float $camera.lat) (index $loc.center 0)) 110574.0 -}}
+  {{- $x := add 50.0 (mul (div $dx (float $loc.span_m)) 100.0) -}}
+  {{- $y := sub 50.0 (mul (div $dy (float $loc.span_m)) 100.0) -}}
+  {{- if and (ge $x 0.0) (le $x 100.0) (ge $y 0.0) (le $y 100.0) -}}{{- $pin = slice $x $y -}}{{- end -}}
+{{- end -}}
+{{- with $pin -}}
+<figure class="locator">
+    <div class="locator-map">
+        <img src="{{ $loc.src }}" width="{{ $loc.size }}" height="{{ $loc.size }}" alt="Map of the summit showing where this camera stands" loading="lazy">
+        <svg viewBox="0 10 100 78" aria-hidden="true" focusable="false">
+            {{- with $wedge }}<polygon class="locator-wedge" points="{{ range . }}{{ index . 0 }},{{ index . 1 }} {{ end }}"/>{{ end }}
+            <circle class="locator-pin" cx="{{ index . 0 }}" cy="{{ index . 1 }}" r="1.6"/>
+        </svg>
+        <span class="locator-n" aria-hidden="true">N</span>
+    </div>
+</figure>
+{{- end -}}
+{{- end -}}
+{{- end -}}

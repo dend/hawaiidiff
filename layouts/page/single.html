@@ -1,20 +1,15 @@
 {{ partial "head.html" . }}
 <body>
     {{ partial "header.html" . }}
-    
-    <main class="container">
-        <article class="page-content">
-            <h1 class="page-title">{{ .Title }}</h1>
-            <div class="page-body">
-                {{ .Content }}
-            </div>
+
+    <main id="main" class="page">
+        <article class="prose">
+            <h1 class="display">{{ .Title }}</h1>
+            {{ .Content }}
         </article>
     </main>
-    
+
     {{ partial "footer.html" . }}
-    
-    {{/* Include JavaScript */}}
-    {{ $js := resources.Get "js/main.js" | minify }}
-    <script src="{{ $js.RelPermalink }}"></script>
+    {{ partial "scripts.html" . }}
 </body>
 </html>

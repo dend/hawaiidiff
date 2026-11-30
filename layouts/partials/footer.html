@@ -1,13 +1,32 @@
 <footer class="site-footer">
-    <div class="footer-container">
-        <p class="footer-text">
-            Crafted with ❤️ and ☕️ by <a href="https://den.dev" target="_blank" rel="noopener noreferrer" class="footer-link">Den</a>
-        </p>
-        <p class="footer-text footer-attribution">
-            Images aggregated from the <a href="http://mkwc.ifa.hawaii.edu/current/cams/index.cgi?mode=multi" target="_blank" rel="noopener noreferrer" class="footer-link">Maunakea Weather Center</a> (Center for Maunakea Stewardship of University of Hawaiʻi at Hilo)
-        </p>
-        <p class="footer-text">
-            View full snapshot history on <a href="https://github.com/dend/hawaiidiff" target="_blank" rel="noopener noreferrer" class="footer-link">GitHub</a>
-        </p>
+    {{ partial "skyline.html" (dict "class" "skyline footer-skyline") }}
+    <div class="footer-row">
+        <div class="footer-credits">
+            <p>
+                Images sourced via the <a href="http://mkwc.ifa.hawaii.edu/current/cams/index.cgi?mode=multi" target="_blank" rel="noopener noreferrer">Maunakea Weather Center</a>,
+                University&nbsp;of&nbsp;Hawaiʻi&nbsp;at&nbsp;Hilo.
+                Summit model from USGS elevation data and <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">©&nbsp;OpenStreetMap</a> contributors.
+            </p>
+            <p>Made by <a href="https://den.dev" target="_blank" rel="noopener noreferrer">Den</a>. Archive on <a href="https://github.com/dend/hawaiidiff" target="_blank" rel="noopener noreferrer">GitHub</a>.</p>
+        </div>
+        <div class="footer-controls">
+            <button type="button" class="tool" data-red-toggle aria-pressed="false">Red light</button>
+            <button type="button" class="tool" data-keys-open aria-haspopup="dialog">Keyboard</button>
+        </div>
     </div>
 </footer>
+<dialog class="keys-dialog" id="keys-dialog" aria-labelledby="keys-title">
+    <h2 id="keys-title">Keyboard</h2>
+    <dl>
+        <dt><kbd>/</kbd></dt><dd>Search cameras</dd>
+        <dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>Step through snapshots (on the viewer), previous or next camera (elsewhere on a camera page)</dd>
+        <dt><kbd>W</kbd> <kbd>B</kbd> <kbd>D</kbd> <kbd>V</kbd></dt><dd>Wipe, blink, difference, view (while the stage has focus)</dd>
+        <dt><kbd>R</kbd></dt><dd>Red light</dd>
+    </dl>
+    <label class="keys-toggle"><input type="checkbox" data-keys-global checked><span>Single-key shortcuts outside focused controls (<kbd>/</kbd>, <kbd>R</kbd>)</span></label>
+    <form method="dialog"><button class="tool">Close</button></form>
+</dialog>
+{{- /* Red light: the summit model and map are our pictures, not photographs, so they turn red the
+       same way as the timeline's sky strip: greys at 60%, times the red #ff3b21 (main.css html.red
+       --sodium). sRGB to match CSS filters. */}}
+<svg class="filters" width="0" height="0" aria-hidden="true" focusable="false"><filter id="red-light" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="0.1276 0.4291 0.0433 0 0  0.0295 0.0993 0.0100 0 0  0.0165 0.0555 0.0056 0 0  0 0 0 1 0"/></filter></svg>

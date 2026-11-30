@@ -1,169 +1,171 @@
-{{/* Get camera data from JSON */}}
+{{/* Find this camera in the snapshot index; previous/next follow the wall order (band, then bearing) */}}
 {{ $cameraId := path.Base .RelPermalink }}
-{{ $cameraData := dict }}
-{{ range $.Site.Data.cameras.cameras }}
-    {{ if eq .id $cameraId }}
-        {{ $cameraData = . }}
+{{ $index := partialCached "snapshot-index.html" . "snapshot-index" }}
+{{ $all := $index.cameras }}
+{{ $total := len $all }}
+{{ $position := 0 }}
+{{ $entry := dict }}
+{{ range $i, $e := $all }}
+    {{ if eq $e.camera.id $cameraId }}
+        {{ $entry = $e }}
+        {{ $position = $i }}
     {{ end }}
 {{ end }}
+{{ $prev := index $all (mod (add $position (sub $total 1)) $total) }}
+{{ $next := index $all (mod (add $position 1) $total) }}
+{{ $camera := $entry.camera }}
+{{ $facility := dict }}
+{{ with site.Data.facilities }}{{ range .facilities }}{{ if eq .id $camera.facility }}{{ $facility = . }}{{ end }}{{ end }}{{ end }}
+{{ $latest := $entry.latest }}
 
-{{ partial "head.html" (dict "context" . "customTitle" $cameraData.name) }}
-<body>
+{{/* Social image: the newest snapshot at 1200 x 630. Fisheye all-sky circles and portrait or
+     near-square frames are shown whole on black, as on the cards. */}}
+{{ $og := false }}
+{{ with $latest }}
+    {{ $frame := . }}
+    {{ with resources.Get (printf "images/%s/%s.webp" $cameraId $frame.stem) }}
+        {{ $whole := or (and (eq $camera.kind "allsky") (ge (float ($camera.hfov_deg | default 180)) 150.0)) (lt $frame.ar 1.2) }}
+        {{ $img := .Fill "1200x630 Center jpg q80" }}
+        {{ if $whole }}
+            {{ $fit := .Fit "1200x630 jpg q80" }}
+            {{ $top := div (sub 630 $fit.Height) 2 }}
+            {{ $left := div (sub 1200 $fit.Width) 2 }}
+            {{ $img = $fit | images.Filter (images.Padding $top (sub (sub 1200 $fit.Width) $left) (sub (sub 630 $fit.Height) $top) $left "#000") }}
+        {{ end }}
+        {{ $og = dict "src" $img.Permalink "w" $img.Width "h" $img.Height "alt" (printf "%s, %s" $camera.name $frame.full) }}
+    {{ end }}
+{{ end }}
+{{ partial "head.html" (dict "context" . "customTitle" $camera.name "image" $og) }}
+<body class="camera-page">
     {{ partial "header.html" . }}
-    
-    {{/* Get navigation data */}}
-    {{ $cameras := slice }}
-    {{ with $.Site.Data.cameras }}
-      {{ with .cameras }}
-        {{ $cameras = sort . "id" }}
-      {{ end }}
-    {{ end }}
-    
-    {{ $currentIndex := 0 }}
-    {{ $prevCamera := dict }}
-    {{ $nextCamera := dict }}
-    {{ $totalCameras := len $cameras }}
-    
-    {{ range $index, $camera := $cameras }}
-      {{ if eq $camera.id $cameraId }}
-        {{ $currentIndex = $index }}
-        
-        {{ if gt $index 0 }}
-          {{ $prevCamera = index $cameras (sub $index 1) }}
-        {{ else }}
-          {{ $prevCamera = index $cameras (sub $totalCameras 1) }}
-        {{ end }}
-        
-        {{ if lt $index (sub $totalCameras 1) }}
-          {{ $nextCamera = index $cameras (add $index 1) }}
-        {{ else }}
-          {{ $nextCamera = index $cameras 0 }}
-        {{ end }}
-      {{ end }}
-    {{ end }}
-    
-    {{/* Find latest snapshot - needed for header timestamp */}}
-    {{ $imageDir := printf "static/images/%s" $cameraId }}
-    {{ $latestSnapshot := "" }}
-    {{ $latestFilename := "" }}
-    {{ $historicalSnapshots := slice }}
-    
-    {{ with os.ReadDir $imageDir }}
-        {{ $files := sort . "Name" "desc" }}
-        {{ $count := 0 }}
-        {{ range $files }}
-            {{ if not .IsDir }}
-                {{ if strings.HasSuffix .Name ".webp" }}
-                    {{ if eq $latestSnapshot "" }}
-                        {{ $latestSnapshot = printf "%s/%s" $imageDir .Name }}
-                        {{ $latestFilename = .Name }}
-                    {{ else if lt $count 10 }}
-                        {{ $historicalSnapshots = $historicalSnapshots | append . }}
-                        {{ $count = add $count 1 }}
-                    {{ end }}
+
+    <main id="main" class="page">
+        <nav class="crumbs" aria-label="Camera navigation">
+            <a href="/" class="crumb-back"><span>All cameras</span></a>
+            <span class="pager">
+                {{ with $prev }}
+                <a href="/cameras/{{ .camera.id }}/" class="pager-link" rel="prev" data-nav="prev" aria-label="Previous camera: {{ .camera.name }}">
+                    <span class="pager-label">Previous</span> <span class="pager-name">{{ .camera.name }}</span>
+                </a>
                 {{ end }}
-            {{ end }}
-        {{ end }}
-    {{ end }}
-    
-    {{/* Sticky header with metadata and navigation */}}
-    <header class="camera-detail-header">
-        <div class="header-content">
-            <div class="header-metadata">
-                <div class="camera-title-row">
-                    <h1 class="camera-name">{{ $cameraData.name }}</h1>
-                    {{ if $cameraData.direction }}
-                        <span class="direction-pill">
-                            <svg class="direction-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-                                <path d="M12 2L15.5 8.5L22 12L15.5 15.5L12 22L8.5 15.5L2 12L8.5 8.5L12 2Z" fill="currentColor" opacity="0.8"/>
-                            </svg>
-                            {{ $cameraData.direction }}
-                        </span>
-                    {{ end }}
+                {{ with $next }}
+                <a href="/cameras/{{ .camera.id }}/" class="pager-link" rel="next" data-nav="next" aria-label="Next camera: {{ .camera.name }}">
+                    <span class="pager-label">Next</span> <span class="pager-name">{{ .camera.name }}</span>
+                </a>
+                {{ end }}
+            </span>
+        </nav>
+
+        <header class="camera-head">
+            <h1 class="display camera-title">{{ replace (htmlEscape $camera.name) "Nānā ao" "Nānā&nbsp;ao" | safeHTML }}</h1>
+            {{- /* The observatory, unless the camera is named after it, and the feed's status as a label
+                   and a value. The line is there even when empty, so the photo never moves. */}}
+            {{- $fac := $facility.name | default "" }}
+            {{- if eq $fac $camera.name }}{{ $fac = "" }}{{ end }}
+            {{- $label := "" }}
+            {{- $value := "" }}
+            {{- with $entry.quiet_since }}{{ $label = cond $entry.quiet_same "Same image since" "Not updating since" }}{{ $value = .date }}
+            {{- else }}{{ if $entry.quiet }}{{ $label = "No images yet" }}{{ end }}{{ end }}
+
+            <p class="camera-facing">{{ $fac }}{{ if and $fac $label }}<span class="facing-sep" aria-hidden="true"> · </span>{{ end }}{{ with $label }}<span class="status-item"><span class="meta-label">{{ . }}</span>{{ with $value }} <span class="meta-value">{{ . }}</span>{{ end }}</span>{{ end }}</p>
+        </header>
+
+        <div class="camera-layout">
+            {{ with $latest }}
+            <section class="stage{{ if lt .ar 1.1 }} is-tall{{ end }}" data-stage aria-label="Snapshots" style="--ar: {{ printf "%.4f" .ar }}">
+                <div class="toolbar" role="toolbar" aria-label="Compare snapshots">
+                    <div class="segmented" role="radiogroup" aria-label="Mode">
+                        <button type="button" role="radio" aria-checked="true" data-mode="view">View</button>
+                        <button type="button" role="radio" aria-checked="false" data-mode="wipe">Wipe</button>
+                        <button type="button" role="radio" aria-checked="false" data-mode="blink">Blink</button>
+                        <button type="button" role="radio" aria-checked="false" data-mode="diff">Diff</button>
+                    </div>
+                    <label class="gain" hidden>Gain <input type="range" min="1" max="8" step="0.5" value="3" data-gain></label>
+                    <span class="toolbar-spacer"></span>
+                    <button type="button" class="tool" data-brighten aria-pressed="false">Brighten</button>
                 </div>
-                <p class="camera-timestamp-header" data-timestamp="{{ $latestFilename }}">{{ if $latestFilename }}Loading...{{ else }}<span class="unavailable">No timestamp available</span>{{ end }}</p>
-            </div>
-            <nav class="camera-navigation-inline" aria-label="Camera navigation">
-                <a href="/cameras/{{ $prevCamera.id }}/" 
-                   class="nav-button-inline nav-prev" 
-                   aria-label="Previous camera: {{ $prevCamera.name }}"
-                   title="{{ $prevCamera.name }}">
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-                      <path d="M15 18L9 12L15 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-                    </svg>
-                </a>
-                
-                <span class="camera-position-inline">{{ add $currentIndex 1 }} / {{ $totalCameras }}</span>
-                
-                <a href="/cameras/{{ $nextCamera.id }}/" 
-                   class="nav-button-inline nav-next" 
-                   aria-label="Next camera: {{ $nextCamera.name }}"
-                   title="{{ $nextCamera.name }}">
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-                      <path d="M9 18L15 12L9 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-                    </svg>
-                </a>
-            </nav>
+
+                <div class="stage-frame" tabindex="0" data-mode="view" style="--ar: {{ printf "%.4f" .ar }}; --tone: {{ .color }}"
+                     aria-label="Snapshot viewer. Arrow keys step through snapshots. W, B, D and V switch modes.">
+                    <div class="stage-images">
+                        <img class="frame-b" src="{{ .display }}" alt="" decoding="async">
+                        <img class="frame-a" src="{{ .display }}" width="{{ .w }}" height="{{ .h }}" alt="{{ $camera.name }}, {{ .full }}" fetchpriority="high">
+                        {{- with $camera.keepout }}
+                        {{- range . }}
+                        <span class="keepout" style="left: {{ mul (index . 0) 100 }}%; top: {{ mul (index . 1) 100 }}%; width: {{ mul (sub (index . 2) (index . 0)) 100 }}%; height: {{ mul (sub (index . 3) (index . 1)) 100 }}%"></span>
+                        {{- end }}
+                        {{- end }}
+                        <span class="wipe-seam" aria-hidden="true"></span>
+                    </div>
+                </div>
+
+                <div class="stage-captions">
+                    <p class="cap" data-cap="a">
+                        <span class="cap-chip cap-chip-a">A</span>
+                        <time class="cap-time" datetime="{{ .iso }}">{{ .full }}</time>
+                        <time class="cap-ago" datetime="{{ .iso }}" data-relative></time>
+                    </p>
+                    <p class="cap" data-cap="b" hidden>
+                        <span class="cap-chip cap-chip-b">B</span>
+                        <time class="cap-time"></time>
+                        <time class="cap-ago" data-relative></time>
+                        <span class="cap-reason"></span>
+                    </p>
+                </div>
+
+                <div class="timeline" data-timeline>
+                    <canvas class="timeline-sky" aria-hidden="true"></canvas>
+                    <div class="timeline-ticks" role="group" aria-label="Snapshots in time order. Select one to view it. Shift-select one to compare with it."></div>
+                    <div class="timeline-ends" aria-hidden="true">
+                        <span>{{ with index $entry.frames (sub (len $entry.frames) 1) }}{{ .short }}{{ end }}</span>
+                        <span>{{ .short }}</span>
+                    </div>
+                </div>
+            </section>
+            {{ else }}
+            <section class="stage">
+                <p class="stage-empty">No snapshots from this camera yet.</p>
+            </section>
+            {{ end }}
+
+            <aside class="camera-side">
+                {{ partial "locator.html" (dict "camera" $camera) }}
+
+                {{ with .Content }}
+                <div class="field-note">{{ . }}</div>
+                {{ end }}
+
+                <dl class="facts">
+                    {{ with $camera.looks_toward }}<div><dt>Looks toward</dt><dd>{{ . }}</dd></div>{{ end }}
+                    {{ $gaps := slice }}
+                    {{ range $i, $f := $entry.frames }}{{ if gt $i 0 }}{{ $gaps = $gaps | append (sub (index $entry.frames (sub $i 1)).unix $f.unix) }}{{ end }}{{ end }}
+                    {{ with $gaps }}
+                    {{ $median := index (sort . "value") (div (len .) 2) }}
+                    <div><dt>New image</dt><dd>About every {{ if lt $median 5400 }}{{ div $median 60 }} minutes{{ else }}{{ math.Round (div (float $median) 3600) }} hours{{ end }}</dd></div>
+                    {{ end }}
+                </dl>
+
+                <p class="side-links"><a href="https://github.com/dend/hawaiidiff/tree/main/archive/{{ $cameraId }}" target="_blank" rel="noopener noreferrer">Archive on GitHub</a></p>
+            </aside>
         </div>
-    </header>
-    
-    <main class="camera-detail-main">
-        {{/* Latest snapshot display */}}
-        <section class="latest-snapshot-section">
-            {{ if $latestSnapshot }}
-                <img src="/images/{{ $cameraId }}/{{ $latestFilename }}" alt="{{ $cameraData.name }} - Latest Snapshot" class="camera-detail-image">
-            {{ else }}
-                <div class="image-placeholder-large">
-                    <svg class="icon-camera-off" width="96" height="96" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-                        <path d="M12 9C13.66 9 15 10.34 15 12C15 13.66 13.66 15 12 15C10.34 15 9 13.66 9 12C9 10.34 10.34 9 12 9ZM12 7C9.24 7 7 9.24 7 12C7 14.76 9.24 17 12 17C14.76 17 17 14.76 17 12C17 9.24 14.76 7 12 7ZM12 2C6.48 2 2 6.48 2 12C2 17.52 6.48 22 12 22C17.52 22 22 17.52 22 12C22 6.48 17.52 2 12 2Z" fill="#808080"/>
-                    </svg>
-                    <p class="unavailable" style="font-size: 20px;">Image unavailable</p>
-                </div>
-            {{ end }}
-        </section>
-        
-        {{/* Historical snapshots */}}
-        <section class="snapshot-history-section">
-            <div class="section-header">
-                <h2 class="section-title">Previous Snapshots</h2>
-                <a href="https://github.com/dend/hawaiidiff/tree/main/archive/{{ $cameraId }}" 
-                   target="_blank" 
-                   rel="noopener noreferrer"
-                   class="view-history-button"
-                   aria-label="View full snapshot history on GitHub">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-                        <path d="M12 0C5.37 0 0 5.37 0 12C0 17.31 3.435 21.795 8.205 23.385C8.805 23.49 9.03 23.13 9.03 22.815C9.03 22.53 9.015 21.585 9.015 20.58C6 21.135 5.22 19.845 4.98 19.17C4.845 18.825 4.26 17.76 3.75 17.475C3.33 17.25 2.73 16.695 3.735 16.68C4.68 16.665 5.355 17.55 5.58 17.91C6.66 19.725 8.385 19.215 9.075 18.9C9.18 18.12 9.495 17.595 9.84 17.295C7.17 16.995 4.38 15.96 4.38 11.37C4.38 10.065 4.845 8.985 5.61 8.145C5.49 7.845 5.07 6.615 5.73 4.965C5.73 4.965 6.735 4.65 9.03 6.195C9.99 5.925 11.01 5.79 12.03 5.79C13.05 5.79 14.07 5.925 15.03 6.195C17.325 4.635 18.33 4.965 18.33 4.965C18.99 6.615 18.57 7.845 18.45 8.145C19.215 8.985 19.68 10.05 19.68 11.37C19.68 15.975 16.875 16.995 14.205 17.295C14.64 17.67 15.015 18.39 15.015 19.515C15.015 21.12 15 22.41 15 22.815C15 23.13 15.225 23.505 15.825 23.385C18.2072 22.5807 20.2772 21.0497 21.7437 19.0074C23.2101 16.965 23.9993 14.5143 24 12C24 5.37 18.63 0 12 0Z" fill="currentColor"/>
-                    </svg>
-                    View Full History
-                </a>
-            </div>
-            {{ if gt (len $historicalSnapshots) 0 }}
-                <div class="snapshot-history">
-                    {{ range $historicalSnapshots }}
-                        <a href="https://github.com/dend/hawaiidiff/blob/main/archive/{{ $cameraId }}/{{ .Name }}" 
-                           target="_blank" 
-                           rel="noopener noreferrer"
-                           class="snapshot-thumbnail-link"
-                           aria-label="View snapshot {{ .Name }} on GitHub">
-                            <div class="snapshot-thumbnail-wrapper">
-                                <img src="/images/{{ $cameraId }}/{{ .Name }}" 
-                                     alt="Snapshot from {{ .Name }}" 
-                                     class="snapshot-thumbnail">
-                                <p class="snapshot-timestamp" data-timestamp="{{ .Name }}">Loading...</p>
-                            </div>
-                        </a>
-                    {{ end }}
-                </div>
-            {{ else }}
-                <p class="no-snapshots">No previous snapshots available</p>
-            {{ end }}
-        </section>
     </main>
-    
+
     {{ partial "footer.html" . }}
-    
-    {{/* Include JavaScript */}}
-    {{ $js := resources.Get "js/main.js" | minify }}
-    <script src="{{ $js.RelPermalink }}"></script>
+
+    {{ $frames := slice }}
+    {{ $frozenFrom := 0 }}
+    {{ with $entry.frozen_since }}{{ $frozenFrom = .unix }}{{ end }}
+    {{ range sort $entry.frames "unix" "asc" }}
+        {{ $frames = $frames | append (dict
+            "stem" .stem "display" .display "w" .w "h" .h "iso" .iso "unix" .unix "full" .full "short" .short
+            "sun" .sun "sunAz" .sun_az "moon" .moon "phase" (.phase | default "") "md5" .md5
+            "frozen" (and (gt $frozenFrom 0) (ge .unix $frozenFrom))) }}
+    {{ end }}
+    {{ $data := dict
+        "camera" (dict "id" $camera.id "name" $camera.name "kind" ($camera.kind | default "fixed"))
+        "frames" $frames
+    }}
+    <script type="application/json" id="page-data">{{ $data | jsonify | safeJS }}</script>
+    {{ partial "scripts.html" . }}
 </body>
 </html>

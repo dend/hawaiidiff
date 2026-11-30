@@ -1,6 +1,23 @@
-baseURL = '/'
-languageCode = 'en-us'
+baseURL = 'https://hawaiidiff.com/'
+locale = 'en-us'
 title = 'HawaiiDiff'
+
+# Crawlers get robots.txt and the sitemap. Only the home page, camera pages and About are
+# pages: no section list, taxonomy or feed pages, which have no templates here.
+enableRobotsTXT = true
+disableKinds = ['section', 'taxonomy', 'term', 'rss']
+
+[params]
+  description = 'Recent snapshots from the observatory cameras on Mauna Kea. Compare any two, and see where each camera looks on a 3D model of the summit.'
 
 [permalinks]
   cameras = '/cameras/:slug/'
+
+# Snapshots also live under assets so Hugo can measure them and make thumbnails.
+# Declaring any assets mount replaces the default one, so it is restated first.
+[[module.mounts]]
+  source = 'assets'
+  target = 'assets'
+[[module.mounts]]
+  source = 'static/images'
+  target = 'assets/images'

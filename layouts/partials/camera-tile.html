@@ -1,0 +1,27 @@
+{{- /*
+  One camera on the home page wall. Context: dict "entry" (snapshot-index entry), "last" (a
+  frame from the newest run), "small" (bool, for the Not updating shelf). Every card has the
+  same frame and caption height; photos fill the frame, while fisheye all-sky circles and
+  portrait or near-square frames are shown whole on black. The second line is camera-note.html.
+*/ -}}
+{{- $e := .entry -}}
+{{- $c := $e.camera -}}
+{{- $f := $e.latest -}}
+{{- $whole := false -}}
+{{- with $f -}}{{- $whole = or (and (eq $c.kind "allsky") (ge (float ($c.hfov_deg | default 180)) 150.0)) (lt .ar 1.2) -}}{{- end -}}
+{{- $facilityName := "" -}}
+{{- with site.Data.facilities -}}{{- range .facilities -}}{{- if eq .id $c.facility -}}{{- $facilityName = .name -}}{{- end -}}{{- end -}}{{- end -}}
+<a class="tile{{ if $e.quiet }} is-quiet{{ end }}{{ if .small }} is-small{{ end }}{{ if $whole }} is-whole{{ end }}" href="/cameras/{{ $c.id }}/"
+   id="tile-{{ $c.id }}"
+   data-camera="{{ $c.id }}"
+   data-facility="{{ $c.facility }}"
+   data-search="{{ lower (printf "%s %s %s %s %s" $c.name $c.id ($c.looks_toward | default "") ($c.facility | default "") $facilityName) }}"
+   {{- with $f }} style="--tone: {{ .color }}"{{ end }}>
+    <span class="tile-frame">
+        {{- with $f }}
+        <img src="{{ .thumb }}" width="{{ .tw }}" height="{{ .th }}" alt="{{ $c.name }}, {{ .full }}" loading="lazy" decoding="async">
+        {{- end }}
+    </span>
+    <span class="tile-name">{{ $c.name }}</span>
+    <span class="tile-note">{{ partial "camera-note.html" (dict "entry" $e "last" $.last "shelf" $.small) }}</span>
+</a>

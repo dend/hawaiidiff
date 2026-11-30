@@ -1,21 +1,84 @@
 {{ $ctx := . }}
+{{ $opts := dict }}
 {{ if reflect.IsMap . }}
+  {{ $opts = . }}
   {{ if .context }}
     {{ $ctx = .context }}
   {{ end }}
 {{ end }}
+{{- /* The sky over the masthead follows the newest run, like the summit model's lighting */ -}}
+{{- $lastRun := (partialCached "snapshot-index.html" $ctx "snapshot-index").lastRun -}}
+
+{{- /* Titles, description and social image. Options: customTitle, description, and image (a dict
+       of src, w, h and alt; camera pages pass their newest snapshot). Everything else shares
+       the site card, static/brand/og.jpg (tools/3d/build_mark.py). */ -}}
+{{- $site := $ctx.Site.Title -}}
+{{- $name := $opts.customTitle | default $ctx.Title -}}
+{{- $isCamera := eq $ctx.Section "cameras" -}}
+{{- $is404 := eq $ctx.Kind "404" -}}
+{{- $ogTitle := $name -}}
+{{- if $ctx.IsHome }}{{ $ogTitle = "Mauna Kea observatory cameras" }}{{ else if $isCamera }}{{ $ogTitle = printf "%s, Mauna Kea" $name }}{{ end -}}
+{{- $title := printf "%s - %s" $ogTitle $site -}}
+{{- if $ctx.IsHome }}{{ $title = printf "%s: %s" $site $ogTitle }}{{ else if in $ogTitle $site }}{{ $title = $ogTitle }}{{ end -}}
+{{- /* A page's description is the whole sentences of its first paragraph that fit in 160
+       characters (or the first sentence, cut, when that alone is longer) */ -}}
+{{- $desc := $opts.description | default site.Params.description -}}
+{{- if and (not $opts.description) (not $ctx.IsHome) (not $is404) $ctx.RawContent -}}
+  {{- $para := index (split (strings.TrimSpace (replace $ctx.RawContent "\r\n" "\n")) "\n\n") 0 -}}
+  {{- $para = $para | markdownify | plainify | htmlUnescape | replaceRE `\s+` " " | strings.TrimSpace -}}
+  {{- $out := "" -}}
+  {{- $full := false -}}
+  {{- range split $para ". " -}}
+    {{- $try := cond (eq $out "") . (printf "%s. %s" $out .) -}}
+    {{- if and (not $full) (le (strings.RuneCount $try) 159) }}{{ $out = $try }}{{ else }}{{ $full = true }}{{ end -}}
+  {{- end -}}
+  {{- if eq $out "" }}{{ $out = truncate 160 $para }}{{ else if not (strings.HasSuffix $out ".") }}{{ $out = printf "%s." $out }}{{ end -}}
+  {{- $desc = $out -}}
+{{- end -}}
+{{- $image := $opts.image | default (dict "src" ("brand/og.jpg" | absURL) "w" 1200 "h" 630 "alt" "A 3D model of the summit of Mauna Kea and its observatories, with the HawaiiDiff mark") -}}
 <!DOCTYPE html>
-<html lang="{{ $ctx.Site.LanguageCode }}">
+<html lang="{{ $ctx.Site.Language.Locale }}" data-sky="{{ partial "summit-state.html" $lastRun }}"{{ with $lastRun }}{{ if .phase }} style="--sun-x: {{ printf "%.1f" (div (float .sun_az) 3.6) }}%"{{ end }}{{ end }}>
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{{ if $ctx.IsHome }}{{ $ctx.Site.Title }}{{ else }}{{ if and (reflect.IsMap .) .customTitle }}{{ .customTitle }}{{ else }}{{ $ctx.Title }}{{ end }} - {{ $ctx.Site.Title }}{{ end }}</title>
-    
+    <title>{{ $title }}</title>
+    <meta name="description" content="{{ $desc }}">
+    {{- if $is404 }}
+    <meta name="robots" content="noindex">
+    {{- else }}
+    <link rel="canonical" href="{{ $ctx.Permalink }}">
+    {{- end }}
+    <meta property="og:site_name" content="{{ $site }}">
+    <meta property="og:type" content="website">
+    <meta property="og:locale" content="en_US">
+    <meta property="og:title" content="{{ $ogTitle }}">
+    <meta property="og:description" content="{{ $desc }}">
+    {{- if not $is404 }}
+    <meta property="og:url" content="{{ $ctx.Permalink }}">
+    {{- end }}
+    <meta property="og:image" content="{{ $image.src }}">
+    <meta property="og:image:width" content="{{ $image.w }}">
+    <meta property="og:image:height" content="{{ $image.h }}">
+    <meta property="og:image:alt" content="{{ $image.alt }}">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:image:alt" content="{{ $image.alt }}">
+    {{- if $ctx.IsHome }}
+    <script type="application/ld+json">{{ dict "@context" "https://schema.org" "@type" "WebSite" "name" $site "url" $ctx.Permalink "description" $desc | jsonify | safeJS }}</script>
+    {{- end }}
+    <meta name="color-scheme" content="dark">
+    <meta name="theme-color" content="#07080b">
+    {{/* Apply red-light mode before first paint so the page never flashes white-on-dark */}}
+    {{- /* The glow over the sun in the masthead's sky belongs to the newest run's dawn or dusk; once
+           that is over (the Sun crosses that band in about 70 minutes) the glow goes, so no sunset
+           shows under a later clock. summit-now.js keeps this current on open pages. */}}
+    <script>{{ with $lastRun }}if (Date.now() - Date.parse('{{ .iso }}') > 75 * 60000) document.documentElement.classList.add('sun-gone');{{ end }}try { if (localStorage.getItem('hd-red') === '1') { document.documentElement.classList.add('red'); document.querySelector('meta[name="theme-color"]').content = '#0b0101'; } } catch (e) {}</script>
+
     <link rel="apple-touch-icon" sizes="180x180" href="/favicon/apple-touch-icon.png">
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon/favicon-32x32.png">
     <link rel="icon" type="image/png" sizes="16x16" href="/favicon/favicon-16x16.png">
     <link rel="manifest" href="/favicon/site.webmanifest">
-    
-    {{ $css := resources.Get "css/main.css" | minify }}
+    <link rel="preload" href="/fonts/overpass-latin.woff2" as="font" type="font/woff2" crossorigin>
+
+    {{ $css := resources.Get "css/main.css" | minify | fingerprint }}
     <link rel="stylesheet" href="{{ $css.RelPermalink }}">
 </head>

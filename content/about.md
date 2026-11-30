@@ -3,35 +3,29 @@ title: "About HawaiiDiff"
 type: "page"
 ---
 
-HawaiiDiff is a collection of camera snapshots from the observatories on Mauna Kea, Hawaii. The site aggregates images from various telescopes and facilities to provide a real-time view of conditions at one of the world's premier astronomical research sites.
+HawaiiDiff collects snapshots from the observatory cameras on Mauna Kea, Hawaii, so you can see the summit's conditions and compare them over time.
 
-## The Cameras
+## The cameras
 
-The cameras featured on this site come from multiple world-class observatories including:
+The cameras belong to the observatories and facilities on the mountain, including:
 
-- **Canada-France-Hawaii Telescope (CFHT)**
-- **Gemini Observatory**
-- **NASA Infrared Telescope Facility (IRTF)**
-- **James Clerk Maxwell Telescope (JCMT)**
-- **W. M. Keck Observatory**
-- **Subaru Telescope**
-- **United Kingdom Infrared Telescope (UKIRT)**
-- **Very Long Baseline Array (VLBA)**
+- Canada-France-Hawaii Telescope (CFHT)
+- Gemini Observatory
+- NASA Infrared Telescope Facility (IRTF)
+- James Clerk Maxwell Telescope (JCMT)
+- W. M. Keck Observatory
+- Subaru Telescope
+- United Kingdom Infrared Telescope (UKIRT)
+- Very Long Baseline Array (VLBA)
 
-## Image Sources
+## Image sources
 
-All images are aggregated from the [Maunakea Weather Center and Center for Maunakea Stewardship](http://mkwc.ifa.hawaii.edu/current/cams/index.cgi?mode=multi) of the University of Hawaiʻi at Hilo.
+The cameras are listed by the [Maunakea Weather Center](http://mkwc.ifa.hawaii.edu/current/cams/index.cgi?mode=multi) of the Center for Maunakea Stewardship, University of Hawaiʻi at Hilo. When a camera's own address does not answer, HawaiiDiff uses the Weather Center's copy of its image.
 
-## About the Site
+## How it works
 
-HawaiiDiff was created by [Den](https://den.dev) to make it easier to view and track changes in weather conditions and telescope operations at Mauna Kea.
+A GitHub Actions job collects new snapshots through the day and converts them to WebP. The site shows the latest 11 snapshots of each camera, and the full archive is in the [GitHub repository](https://github.com/dend/hawaiidiff).
 
-Snapshots are collected periodically and converted to WebP format for efficient delivery. The site maintains the current snapshot plus 10 historical snapshots for each camera.
+The site is built with [Hugo](https://gohugo.io/). The summit model is rendered in Blender from USGS elevation data and © OpenStreetMap contributors.
 
-## Full Snapshot History
-
-Want to see the complete archive of all snapshots? The full history is available in the [HawaiiDiff GitHub repository](https://github.com/dend/hawaiidiff), where all collected images are stored and version-controlled.
-
-## Technology
-
-This site is built with [Hugo](https://gohugo.io/), a fast and flexible static site generator. Images are automatically fetched and processed using a custom collection script.
+HawaiiDiff was made by [Den](https://den.dev).

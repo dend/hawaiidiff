@@ -1,0 +1,95 @@
+{{- /*
+  Home hero: the Blender model of the summit (tools/3d/build_summit.py, data/summit-map.json)
+  lit for the newest run, with the page's H1 under it as its title and a credit for the
+  images, which belong to the observatories. Each observatory with cameras gets a label; picking one dims the
+  rest and opens its cameras in a panel under the model, and pointing at a camera draws the
+  wedge of what it sees (masked by the ground-visibility render so buildings hide it). Labels
+  are placed by assets/js/summit.js so they never overlap each other or the buildings.
+  Context: dict "index" (snapshot index), "frame" (the run frame the lighting should match).
+*/ -}}
+{{- $index := .index -}}
+{{- with index site.Data "summit-map" -}}
+{{- $map := . -}}
+
+{{- /* Normalize: v2 maps have a "hero" view; v1 maps had a single "render" */ -}}
+{{- $hero := dict -}}
+{{- with $map.hero -}}
+  {{- $hero = . -}}
+{{- else -}}
+  {{- $states := dict -}}
+  {{- range $key, $s := $map.states -}}{{- $states = merge $states (dict $key (dict "src" $s.src "src1440" $s.src800 "sun" $s.sun)) -}}{{- end -}}
+  {{- $facs := slice -}}
+  {{- range $map.facilities -}}{{- $facs = $facs | append (dict "id" .id "at" .at "top" (slice (index .at 0) (sub (float (index .at 1)) 4.0))) -}}{{- end -}}
+  {{- $hero = dict "w" $map.render.w "h" $map.render.h "states" $states "mask" $map.mask "facilities" $facs "cameras" $map.cameras -}}
+{{- end -}}
+
+{{- $state := partial "summit-state.html" $.frame -}}
+{{- $s := index $hero.states $state | default (index $hero.states "afternoon") -}}
+{{- $info := dict -}}
+{{- with site.Data.facilities -}}{{- range .facilities -}}{{- $info = merge $info (dict .id .) -}}{{- end -}}{{- end -}}
+
+{{- /* Cameras by the facility they are mounted on, in wall order */ -}}
+{{- $byFacility := dict -}}
+{{- range $index.cameras -}}
+  {{- $e := . -}}
+  {{- with $e.camera.facility -}}
+    {{- $list := index $byFacility . | default slice -}}
+    {{- $byFacility = merge $byFacility (dict . ($list | append $e)) -}}
+  {{- end -}}
+{{- end -}}
+
+<section class="summit-hero" aria-labelledby="summit-title" data-summit>
+    <div class="summit-scroll" data-summit-scroll>
+        <div class="summit-stage" style="aspect-ratio: {{ $hero.w }} / {{ $hero.h }}; --mask: url('{{ $hero.mask }}')">
+            <img class="summit-render" src="{{ $s.src1440 }}" srcset="{{ $s.src1440 }} 1440w, {{ $s.src }} {{ $hero.w }}w"
+                 sizes="max(760px, min(100vw, 1760px))" width="{{ $hero.w }}" height="{{ $hero.h }}" fetchpriority="high"
+                 alt="Model of the summit of Mauna Kea with its observatories">
+            <svg class="summit-wedges" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+                {{- range $hero.cameras }}{{ $cid := .id }}{{ with .wedge }}
+                <polygon data-wedge="{{ $cid }}" points="{{ range . }}{{ index . 0 }},{{ index . 1 }} {{ end }}"/>
+                {{- end }}{{ end }}
+            </svg>
+            <svg class="summit-leaders" aria-hidden="true" focusable="false"></svg>
+            {{- range $hero.facilities }}
+            {{- $cams := index $byFacility .id -}}
+            {{- if $cams }}
+            {{- $f := index $info .id | default dict }}
+            <span class="facility-dot" data-dot="{{ .id }}" style="left: {{ index .top 0 }}%; top: {{ index .top 1 }}%"></span>
+            <button type="button" class="facility-label" data-facility="{{ .id }}" data-count="{{ len $cams }}"
+                    data-at="{{ index .at 0 }},{{ index .at 1 }}" data-top="{{ index .top 0 }},{{ index .top 1 }}"
+                    style="left: {{ index .top 0 }}%; top: {{ index .top 1 }}%"
+                    aria-expanded="false" aria-controls="facility-panel">{{ $f.short | default .name | default .id }}</button>
+            {{- end }}
+            {{- end }}
+        </div>
+    </div>
+
+    <div class="summit-title">
+        <h1 class="display" id="summit-title">Mauna&nbsp;Kea observatory cameras</h1>
+        <p class="summit-credit">Images sourced via the <a href="http://mkwc.ifa.hawaii.edu/current/cams/index.cgi?mode=multi" target="_blank" rel="noopener noreferrer">Maunakea&nbsp;Weather&nbsp;Center</a>.</p>
+    </div>
+    <p class="summit-hint" data-summit-hint hidden>Swipe sideways to see the whole summit.</p>
+
+    <div class="facility-panel" id="facility-panel" role="region" aria-labelledby="facility-panel-title" hidden>
+        <div class="panel-head">
+            <h3 id="facility-panel-title" data-panel-title></h3>
+            <button type="button" class="panel-close" aria-label="Close">×</button>
+        </div>
+        {{- range $id, $cams := $byFacility }}
+        {{- $f := index $info $id | default dict }}
+        <ul class="panel-list" data-panel="{{ $id }}" data-title="{{ $f.name | default $id }}" hidden>
+            {{- range $cams }}
+            {{- $c := .camera }}
+            <li>
+                <a href="/cameras/{{ $c.id }}/" data-wedge-for="{{ $c.id }}"{{ if .quiet }} class="is-quiet"{{ end }}>
+                    <span class="panel-frame{{ if and (eq $c.kind "allsky") (ge (float ($c.hfov_deg | default 180)) 150.0) }} is-whole{{ end }}">{{ with .latest }}<img src="{{ .thumb }}" alt="" width="{{ .tw }}" height="{{ .th }}" loading="lazy">{{ end }}</span>
+                    <span class="row-name">{{ $c.name }}</span>
+                    {{- with partial "camera-note.html" (dict "entry" . "last" $.frame) }}<span class="row-note">{{ . }}</span>{{ end }}
+                </a>
+            </li>
+            {{- end }}
+        </ul>
+        {{- end }}
+    </div>
+</section>
+{{- end -}}

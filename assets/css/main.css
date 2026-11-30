@@ -1,1295 +1,1957 @@
-/* CSS Custom Properties - Dark Theme Color Palette */
-:root {
-  --bg-primary: #1a1a1a;
-  --bg-secondary: #2a2a2a;
-  --text-primary: #e0e0e0;
-  --text-secondary: #b0b0b0;
-  --accent: #4a9eff;
-  --border: #3a3a3a;
+/* HawaiiDiff: the summit's cameras, set against a cool night ground so the photographs carry
+   all the colour. Two accents with fixed meanings: sodium (the 589 nm of the guide-star
+   lasers and the island's low-pressure street lights) marks A, now and selected; twilight
+   marks B and then.
+
+   One system throughout: one column (the gutter, capped at --page-max) shared by the header,
+   the page and the footer; two kinds of line (the skyline horizon, and 1px --line for every
+   rule and border, with section rules running edge to edge); one label/value pair (a quiet
+   label, a brighter value, same size and weight); one control (.tool) with one "on" style
+   (a raised fill with a sodium bar underneath); five text sizes and one display size. */
+
+@font-face {
+  font-family: "Overpass";
+  src: url("/fonts/overpass-latin.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
 
-/* CSS Reset and Base Styles */
+@font-face {
+  font-family: "Overpass";
+  src: url("/fonts/overpass-latin-ext.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+/* Overpass's middle dot sits against the following character, so that one glyph comes from
+   the system font. Later faces win for overlapping ranges. */
+@font-face {
+  font-family: "Overpass";
+  src: local("Segoe UI"), local("SF Pro Text"), local("Helvetica Neue"), local("Roboto"), local("Arial");
+  font-weight: 100 900;
+  unicode-range: U+00B7;
+}
+
+:root {
+  color-scheme: dark;
+  accent-color: var(--sodium);
+
+  --night: #07080b;
+  --raised: #0f1116;
+  --raised-2: #171a21;
+  --rule-strong: #333844;
+  --text: #e3e6eb;
+  --text-2: #a0a7b2;
+  --text-3: #7d8490;
+  --sodium: #f2b544;
+  --twilight: #819fae;
+  --quiet: #5c626c;
+  --ink: #07080b;            /* text on sodium or twilight */
+
+  /* Sky: above the masthead's skyline is the sky over the summit at the newest run (data-sky
+     and --sun-x on <html>, head.html: the same state as the model's lighting). Below the line
+     is the ground, which is the page. */
+  --sky: #0b0d14;            /* the sky at the horizon; overhead it is --night */
+  --sun-glow: transparent;   /* dawn and dusk: the sky over the sun, at --sun-x */
+  --sun-x: 50%;
+
+  /* Lines: the horizon (the two skylines) and everything else */
+  --horizon: var(--text-3);
+  --sky-h: clamp(10px, 1.6667vw, 32px);   /* the skyline's height: 360 deg x 100 at 1 / 3.6 */
+  --line: var(--rule-strong);
+  --bar: 2px;                /* the sodium on, selected and current bar */
+
+  /* Layout: the header row, the page and the footer row share one column */
+  --gutter: clamp(16px, 3vw, 40px);
+  --page-max: 1760px;
+  --column-max: calc(var(--page-max) - 2 * var(--gutter));
+
+  /* Type: five sizes, one display size, four weights */
+  --font: "Overpass", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --fs-xs: 12px;             /* chips, keys, timeline ends */
+  --fs-sm: 13px;             /* meta, notes, controls, labels on the model, footer */
+  --fs-md: 14px;             /* names, nav, crumbs, captions, facts */
+  --fs-lg: 16px;             /* body, band titles, field notes, prose */
+  --fs-xl: 20px;             /* section heads */
+  --fs-display: clamp(28px, 1.2rem + 2.2vw, 48px);   /* every H1 */
+  --fs-wordmark: 16px;       /* set in tracked capitals */
+  --fw-regular: 400;
+  --fw-medium: 600;
+  --fw-bold: 700;
+  --fw-display: 780;         /* H1 */
+  --lh-display: 1.04;
+  --lh-tight: 1.3;
+  --lh-meta: 1.35;
+  --lh-body: 1.6;
+  --track-display: -0.015em;
+  --track-head: -0.01em;
+
+  /* Space */
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-5: 24px;
+  --s-6: 32px;
+  --s-7: 40px;
+  --s-8: 64px;
+
+  /* Controls */
+  --control-h: 32px;
+  --radius: 2px;
+}
+
+/* Whole pixels, so the flat horizon falls on one device row */
+@supports (height: round(1.5px, 1px)) {
+  :root {
+    --sky-h: round(clamp(10px, 1.6667vw, 32px), 1px);
+  }
+}
+
+[data-sky="moonlit"] {
+  --sky: #0e121a;
+}
+
+[data-sky="morning"],
+[data-sky="afternoon"] {
+  --sky: #0d131d;
+}
+
+[data-sky="midday"] {
+  --sky: #0f1622;
+}
+
+[data-sky="dawn"],
+[data-sky="dusk"] {
+  --sun-glow: #2a190e;
+}
+
+/* The newest run's dawn or dusk is over (head.html), so no glow under a later clock */
+html.sun-gone {
+  --sun-glow: transparent;
+}
+
+@media (min-width: 900px) {
+  :root {
+    --track-display: -0.022em;
+  }
+}
+
+@media (pointer: coarse) {
+  :root {
+    --control-h: 44px;
+  }
+}
+
+/* Red light: for reading at night without losing dark adaptation. Photographs are untouched;
+   everything else is built from these tokens, so all of it turns red. Red has little
+   luminance to spare, so values go to full red and labels take one visible step down. */
+html.red {
+  --night: #0b0101;
+  --raised: #140303;
+  --raised-2: #1d0504;
+  --rule-strong: #8e1a0f;
+  --text: #ff3b21;
+  --text-2: #ff3b21;
+  --text-3: #d2301b;
+  --sodium: #ff3b21;
+  --twilight: #c22c18;
+  --quiet: #6e170d;
+  --ink: #0b0101;
+  --sky: #140302;
+  --sun-glow: transparent;
+}
+
+/* Base */
 *,
 *::before,
 *::after {
   box-sizing: border-box;
+}
+
+* {
   margin: 0;
-  padding: 0;
+}
+
+[hidden] {
+  display: none !important;
 }
 
 html {
-  font-size: 16px;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
 }
 
 body {
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  background-color: var(--bg-primary);
-  color: var(--text-primary);
-  line-height: 1.6;
   min-height: 100vh;
   display: flex;
   flex-direction: column;
+  background: var(--night);
+  color: var(--text);
+  font: var(--fw-regular) var(--fs-lg)/1.5 var(--font);
+  -webkit-font-smoothing: antialiased;
 }
 
-/* Focus Visibility - Always visible, no outline: none */
-*:focus {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
+/* Tabular figures only where digits change in place */
+time,
+.meta-value,
+.masthead-status,
+.cap,
+.timeline-ends {
+  font-variant-numeric: tabular-nums;
 }
 
-/* Link defaults */
+img {
+  display: block;
+  max-width: 100%;
+}
+
 a {
   color: inherit;
   text-decoration: none;
 }
 
-/* Site Header */
-.site-header {
-  background: linear-gradient(135deg, #0a0e1a 0%, #1a1a2e 50%, #16213e 100%);
-  border-bottom: 1px solid var(--border);
-  position: sticky;
-  top: 0;
-  z-index: 1000;
+button,
+input {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+:focus-visible {
+  outline: 2px solid var(--sodium);
+  outline-offset: 2px;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
   overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
-/* Milky Way band */
-.site-header::before {
-  content: '';
+.skip-link {
   position: absolute;
-  top: -50%;
-  left: -10%;
-  right: -10%;
-  bottom: -50%;
-  background: linear-gradient(
-    120deg,
-    transparent 0%,
-    transparent 35%,
-    rgba(100, 120, 180, 0.15) 40%,
-    rgba(140, 160, 220, 0.25) 45%,
-    rgba(160, 180, 240, 0.35) 50%,
-    rgba(140, 160, 220, 0.25) 55%,
-    rgba(100, 120, 180, 0.15) 60%,
-    transparent 65%,
-    transparent 100%
-  );
-  pointer-events: none;
-  z-index: 0;
+  left: var(--gutter);
+  top: -40px;
+  z-index: 10;
+  padding: 6px 12px;
+  background: var(--sodium);
+  color: var(--ink);
+  font-weight: var(--fw-bold);
 }
 
-/* Twinkling stars */
-.site-header::after {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  background-image: 
-    /* Milky Way stars - denser in the center band with varied positioning */
-    radial-gradient(1px 1px at 32% 42%, rgba(255, 255, 255, 0.9), transparent),
-    radial-gradient(1px 1px at 36% 58%, rgba(255, 255, 255, 0.65), transparent),
-    radial-gradient(2px 2px at 39% 47%, rgba(255, 255, 255, 0.85), transparent),
-    radial-gradient(1px 1px at 41% 61%, rgba(255, 255, 255, 0.7), transparent),
-    radial-gradient(1px 1px at 44% 44%, rgba(255, 255, 255, 0.8), transparent),
-    radial-gradient(2px 2px at 47% 56%, rgba(255, 255, 255, 0.95), transparent),
-    radial-gradient(1px 1px at 49% 49%, rgba(255, 255, 255, 0.6), transparent),
-    radial-gradient(1px 1px at 51% 63%, rgba(255, 255, 255, 0.75), transparent),
-    radial-gradient(2px 2px at 53% 51%, rgba(255, 255, 255, 0.9), transparent),
-    radial-gradient(1px 1px at 56% 45%, rgba(255, 255, 255, 0.7), transparent),
-    radial-gradient(1px 1px at 58% 59%, rgba(255, 255, 255, 0.85), transparent),
-    radial-gradient(1px 1px at 61% 53%, rgba(255, 255, 255, 0.65), transparent),
-    radial-gradient(2px 2px at 63% 48%, rgba(255, 255, 255, 0.9), transparent),
-    radial-gradient(1px 1px at 66% 62%, rgba(255, 255, 255, 0.7), transparent),
-    radial-gradient(1px 1px at 68% 46%, rgba(255, 255, 255, 0.8), transparent),
-    radial-gradient(1px 1px at 71% 57%, rgba(255, 255, 255, 0.75), transparent),
-    radial-gradient(2px 2px at 74% 51%, rgba(255, 255, 255, 0.85), transparent),
-    radial-gradient(1px 1px at 77% 54%, rgba(255, 255, 255, 0.65), transparent),
-    /* Additional Milky Way micro-stars for density */
-    radial-gradient(1px 1px at 40% 52%, rgba(255, 255, 255, 0.55), transparent),
-    radial-gradient(1px 1px at 45% 60%, rgba(255, 255, 255, 0.5), transparent),
-    radial-gradient(1px 1px at 50% 46%, rgba(255, 255, 255, 0.6), transparent),
-    radial-gradient(1px 1px at 55% 64%, rgba(255, 255, 255, 0.55), transparent),
-    radial-gradient(1px 1px at 60% 50%, rgba(255, 255, 255, 0.65), transparent),
-    radial-gradient(1px 1px at 65% 58%, rgba(255, 255, 255, 0.5), transparent),
-    radial-gradient(1px 1px at 70% 49%, rgba(255, 255, 255, 0.6), transparent),
-    /* Scattered stars throughout - varied positions */
-    radial-gradient(2px 2px at 15px 28px, rgba(255, 255, 255, 0.75), transparent),
-    radial-gradient(1px 1px at 42px 73px, rgba(255, 255, 255, 0.55), transparent),
-    radial-gradient(1px 1px at 67px 19px, rgba(255, 255, 255, 0.6), transparent),
-    radial-gradient(2px 2px at 95px 82px, rgba(255, 255, 255, 0.8), transparent),
-    radial-gradient(1px 1px at 118px 36px, rgba(255, 255, 255, 0.5), transparent),
-    radial-gradient(1px 1px at 143px 67px, rgba(255, 255, 255, 0.65), transparent),
-    radial-gradient(2px 2px at 167px 24px, rgba(255, 255, 255, 0.7), transparent),
-    radial-gradient(1px 1px at 192px 78px, rgba(255, 255, 255, 0.55), transparent),
-    radial-gradient(1px 1px at 215px 41px, rgba(255, 255, 255, 0.6), transparent),
-    radial-gradient(2px 2px at 238px 88px, rgba(255, 255, 255, 0.85), transparent),
-    radial-gradient(1px 1px at 263px 15px, rgba(255, 255, 255, 0.5), transparent),
-    radial-gradient(1px 1px at 287px 69px, rgba(255, 255, 255, 0.7), transparent),
-    radial-gradient(1px 1px at 312px 33px, rgba(255, 255, 255, 0.6), transparent),
-    radial-gradient(2px 2px at 336px 76px, rgba(255, 255, 255, 0.75), transparent),
-    radial-gradient(1px 1px at 361px 22px, rgba(255, 255, 255, 0.55), transparent),
-    radial-gradient(1px 1px at 385px 84px, rgba(255, 255, 255, 0.65), transparent),
-    radial-gradient(2px 2px at 409px 48px, rgba(255, 255, 255, 0.8), transparent),
-    radial-gradient(1px 1px at 434px 71px, rgba(255, 255, 255, 0.5), transparent),
-    radial-gradient(1px 1px at 458px 27px, rgba(255, 255, 255, 0.7), transparent),
-    radial-gradient(1px 1px at 483px 63px, rgba(255, 255, 255, 0.6), transparent),
-    radial-gradient(2px 2px at 507px 38px, rgba(255, 255, 255, 0.85), transparent),
-    radial-gradient(1px 1px at 532px 80px, rgba(255, 255, 255, 0.55), transparent),
-    radial-gradient(1px 1px at 556px 44px, rgba(255, 255, 255, 0.65), transparent),
-    radial-gradient(2px 2px at 581px 91px, rgba(255, 255, 255, 0.75), transparent);
-  background-size: 600px 100px;
-  background-repeat: repeat;
-  animation: twinkling 120s linear infinite;
-  pointer-events: none;
-  opacity: 0.7;
-  z-index: 1;
+.skip-link:focus {
+  top: 8px;
 }
 
-@keyframes twinkling {
-  0% {
-    transform: translateX(0);
-  }
-  100% {
-    transform: translateX(600px);
-  }
+/* Metadata: a quiet label and a brighter value, told apart by tone only */
+.meta-label {
+  color: var(--text-3);
 }
 
-.header-container {
-  max-width: 2000px;
-  margin: 0 auto;
-  padding: 20px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  position: relative;
-  z-index: 2;
+.meta-value {
+  color: var(--text-2);
 }
 
-.site-logo {
-  display: flex;
-  align-items: center;
+.status-item {
+  white-space: nowrap;
 }
 
-.logo-text {
-  font-size: 24px;
-  font-weight: 700;
-  color: #ffffff;
-  letter-spacing: -0.5px;
-  display: flex;
-  align-items: center;
-  gap: 0;
-}
-
-.logo-hawaii {
-  font-weight: 900;
-}
-
-.logo-diff {
-  font-weight: 300;
-}
-
-.hibiscus {
-  font-size: 24px;
+/* The one control. Brighten, Red light, Keyboard, Close. Every .tool is a <button>, which
+   centres its content; see "Boxed text" below for the vertical centring. */
+.tool {
   display: inline-block;
-  animation: hibiscus-glow 3s ease-in-out infinite;
-  filter: drop-shadow(0 0 8px rgba(255, 105, 180, 0.6));
-  margin-right: 8px;
+  height: var(--control-h);
+  padding: 0 var(--s-3);
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-medium);
+  line-height: 1;
+  white-space: nowrap;
+  transition: color 120ms ease-out, border-color 120ms ease-out, background-color 120ms ease-out;
 }
 
-@keyframes hibiscus-glow {
-  0%, 100% {
-    filter: drop-shadow(0 0 8px rgba(255, 105, 180, 0.6));
-    transform: scale(1);
+/* The border steps up too, so hover still shows in red light */
+.tool:hover {
+  color: var(--text);
+  border-color: var(--text-3);
+}
+
+.tool:disabled {
+  color: var(--quiet);
+  border-color: var(--line);
+  background: transparent;
+  box-shadow: none;
+  cursor: not-allowed;
+}
+
+/* The one "on" style: Brighten, Red light and the selected mode. The 2px sodium bar replaces
+   the bottom edge rather than sitting above it. */
+.tool[aria-pressed="true"],
+.segmented button[aria-checked="true"] {
+  background: var(--raised-2);
+  color: var(--text);
+}
+
+.tool[aria-pressed="true"] {
+  border-bottom-color: var(--sodium);
+  box-shadow: inset 0 -1px 0 var(--sodium);
+}
+
+.segmented button[aria-checked="true"] {
+  box-shadow: 0 1px 0 var(--sodium), inset 0 -1px 0 var(--sodium);
+}
+
+/* Boxed text. Overpass's ascender (0.88 em) is far taller than its descender (0.38 em), so text
+   centred by its line box sits about 2px high in a box. One-line text in a box is centred on its
+   capitals: buttons trim their text to the cap height (the browser centres a button's content);
+   kbd and the A/B chips, which are not buttons, move theirs down. */
+.tool,
+.segmented button,
+.facility-label {
+  text-box: trim-both cap alphabetic;
+}
+
+/* Skyline: the real horizon from the summit. One shape at every width (skyline.html): its
+   height follows the width, so Mauna Loa keeps its true proportions. */
+.skyline {
+  display: block;
+  width: 100%;
+  overflow: visible;
+  translate: 0 -0.5px;
+}
+
+.skyline polyline {
+  fill: none;
+  stroke: var(--horizon);
+  stroke-width: 1;
+  stroke-linejoin: round;
+}
+
+.skyline-ground {
+  fill: var(--night);
+}
+
+/* Masthead. Its top inset matches the side gutter on wide screens. Behind it is the sky over the
+   horizon: --night overhead, --sky at the line, and at dawn and dusk a glow over the sun's
+   azimuth (the skyline runs north, east, south, west from left to right). Browsers dither the
+   gradients, so they do not band. */
+.masthead {
+  position: relative;
+  z-index: 3;
+  padding: max(18px, calc(var(--gutter) - 6px)) var(--gutter) 0;
+  background:
+    radial-gradient(max(22vw, 130px) min(72px, calc(3 * var(--sky-h))) at var(--sun-x) 100%, var(--sun-glow), transparent),
+    linear-gradient(to top, var(--sky), color-mix(in oklab, var(--sky) 30%, var(--night)) 36px, var(--night) 80px);
+}
+
+.masthead-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s-4) var(--s-7);
+  max-width: var(--column-max);
+  margin-inline: auto;
+}
+
+/* The wordmark: HAWAII and DIFF in tracked capitals, the second word heavier. The markup says
+   HawaiiDiff, so the name reads and copies as it is written. */
+.wordmark {
+  font-size: var(--fs-wordmark);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.wordmark-a {
+  font-weight: 500;
+}
+
+.wordmark-b {
+  font-weight: 800;
+}
+
+/* The mark: one of the model's ball domes with its slit open, rendered by
+   tools/3d/build_mark.py and lit sodium from the left and twilight from the right, A and B of
+   the Wipe view. 30 x 30 px, centred on the wordmark's capitals (within half a pixel, so the
+   text keeps a whole-pixel baseline). */
+.wordmark .mark {
+  display: inline-block;
+  width: 30px;
+  height: 30px;
+  margin-right: 10px;
+  vertical-align: -9px;
+}
+
+/* The readouts: a value over its label, right-aligned before the nav and centred on the row,
+   so the masthead keeps its height. The figures are tabular, so the clock never shifts. */
+.masthead-status {
+  display: flex;
+  flex: 1;
+  align-self: center;
+  justify-content: flex-end;
+  gap: var(--s-6);
+}
+
+.readout {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 1px;
+  white-space: nowrap;
+}
+
+.readout.is-pending {
+  visibility: hidden;
+}
+
+.readout-value {
+  color: var(--text);
+  font-size: var(--fs-md);
+  font-weight: var(--fw-medium);
+  line-height: var(--lh-tight);
+  font-variant-numeric: tabular-nums;
+}
+
+.readout-label {
+  color: var(--text-3);
+  font-size: var(--fs-xs);
+  line-height: var(--lh-meta);
+}
+
+/* Narrow screens: the readouts drop to their own line under the wordmark, left-aligned */
+@media (max-width: 800px) {
+  .masthead-row {
+    flex-wrap: wrap;
+    column-gap: var(--s-4);
   }
-  50% {
-    filter: drop-shadow(0 0 16px rgba(255, 105, 180, 0.9)) drop-shadow(0 0 24px rgba(255, 105, 180, 0.5));
-    transform: scale(1.05);
+
+  .masthead-status {
+    order: 3;
+    flex-basis: 100%;
+    justify-content: flex-start;
+  }
+
+  .readout {
+    align-items: flex-start;
   }
 }
 
 .site-nav {
   display: flex;
-  gap: 24px;
+  gap: var(--s-5);
+  color: var(--text-2);
+  font-size: var(--fs-md);
+  font-weight: var(--fw-medium);
 }
 
-.nav-link {
-  font-size: 16px;
-  font-weight: 500;
-  color: var(--text-secondary);
-  padding: 8px 16px;
-  border-radius: 4px;
-  transition: color 200ms ease-out, background-color 200ms ease-out;
+.site-nav a {
+  text-decoration: underline var(--bar) transparent;
+  text-underline-offset: 8px;
+  transition: color 120ms ease-out, text-decoration-color 120ms ease-out;
 }
 
-.nav-link:hover {
-  color: var(--text-primary);
-  background-color: rgba(74, 158, 255, 0.1);
+.site-nav a:hover {
+  color: var(--text);
 }
 
-.nav-link.active {
-  color: var(--accent);
+.site-nav a[aria-current] {
+  color: var(--text);
+  text-decoration-color: var(--sodium);
 }
 
-/* Site Footer */
-.site-footer {
-  margin-top: auto;
-  background-color: var(--bg-secondary);
-  border-top: 1px solid var(--border);
-  padding: 32px 20px;
-}
+/* 44px touch targets for the name and the nav, with no visible change */
+@media (pointer: coarse) {
+  .wordmark,
+  .site-nav a {
+    position: relative;
+  }
 
-.footer-container {
-  max-width: 2000px;
-  margin: 0 auto;
-  text-align: left;
-}
-
-.footer-text {
-  font-size: 14px;
-  color: var(--text-secondary);
-  margin: 0 0 8px 0;
-}
-
-.footer-text:last-child {
-  margin-bottom: 0;
-}
-
-.footer-attribution {
-  font-size: 14px;
-}
-
-.footer-link {
-  color: var(--accent);
-  text-decoration: underline;
-  text-decoration-color: rgba(74, 158, 255, 0.3);
-  transition: text-decoration-color 200ms ease-out;
-}
-
-.footer-link:hover {
-  text-decoration-color: var(--accent);
-}
-
-/* Container and Layout */
-main {
-  flex: 1;
-  width: 100%;
-}
-
-.container {
-  max-width: 2000px;
-  margin: 0 auto;
-  padding: 40px 20px;
-  width: 100%;
-}
-
-/* Page Content (About, etc.) */
-.page-content {
-  max-width: 800px;
-  margin: 0 auto;
-}
-
-.page-title {
-  font-size: 36px;
-  font-weight: 700;
-  color: var(--text-primary);
-  margin-bottom: 32px;
-}
-
-.page-body {
-  color: var(--text-primary);
-  line-height: 1.8;
-}
-
-.page-body h1 {
-  font-size: 32px;
-  font-weight: 700;
-  margin-top: 48px;
-  margin-bottom: 24px;
-  color: var(--text-primary);
-}
-
-.page-body h2 {
-  font-size: 24px;
-  font-weight: 600;
-  margin-top: 40px;
-  margin-bottom: 16px;
-  color: var(--text-primary);
-}
-
-.page-body p {
-  margin-bottom: 16px;
-}
-
-.page-body ul {
-  margin-bottom: 16px;
-  padding-left: 24px;
-}
-
-.page-body li {
-  margin-bottom: 8px;
-}
-
-.page-body a {
-  color: var(--accent);
-  text-decoration: underline;
-  text-decoration-color: rgba(74, 158, 255, 0.3);
-  transition: text-decoration-color 200ms ease-out;
-}
-
-.page-body a:hover {
-  text-decoration-color: var(--accent);
-}
-
-.page-body strong {
-  font-weight: 600;
-  color: var(--text-primary);
-}
-
-.site-title {
-  font-size: 32px;
-  font-weight: 700;
-  color: var(--text-primary);
-  margin-bottom: 40px;
-  text-align: center;
-}
-
-/* Camera Grid - Responsive Layout */
-.camera-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(320px, 320px));
-  gap: 24px;
-  justify-content: center;
-  width: 100%;
-  max-width: 1696px; /* 5 cards */
-  margin: 0 auto; /* center the grid container within page */
-}
-
-/* When any filters are active, align cards to the left */
-.camera-grid.is-filtered {
-  justify-content: start;
-}
-
-/* Mobile: smaller gap */
-@media (max-width: 767px) {
-  .camera-grid {
-    gap: 16px;
+  .wordmark::before,
+  .site-nav a::before {
+    content: "";
+    position: absolute;
+    inset: -12px;
   }
 }
 
-/* Match grid width to filter-panel at breakpoints */
-@media (max-width: 1750px) {
-  .camera-grid { max-width: 1352px; } /* 4 cards */
+.masthead-skyline,
+.footer-skyline {
+  width: calc(100% + 2 * var(--gutter));
+  height: var(--sky-h);
+  margin-left: calc(-1 * var(--gutter));
 }
 
-@media (max-width: 1406px) {
-  .camera-grid { max-width: 1008px; } /* 3 cards */
+/* The flat horizon stays 40px under the masthead's baseline whatever the skyline's height */
+.masthead-skyline {
+  margin-top: calc(30px - var(--sky-h));
 }
 
-@media (max-width: 1062px) {
-  .camera-grid { max-width: 664px; } /* 2 cards w/24px gap */
-}
-
-/* 2 cards w/16px gap on small screens; account for container padding with center */
-@media (max-width: 767px) and (min-width: 696px) {
-  .camera-grid { max-width: 656px; }
-}
-
-/* 1 card */
-@media (max-width: 695px) {
-  .camera-grid { max-width: 320px; }
-}
-
-/* Camera Card Styling */
-.camera-card-link {
-  display: block;
-}
-
-.camera-card {
-  width: 320px;
-  height: 320px;
-  aspect-ratio: 1 / 1;
-  background-color: var(--bg-secondary);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 16px;
-  cursor: pointer;
-  transition: all 200ms ease-out;
-}
-
-.card-content {
+/* Page */
+.page {
+  flex: 1;
   width: 100%;
-  height: 100%;
+  max-width: var(--page-max);
+  margin: 0 auto;
+  padding: var(--s-7) var(--gutter) var(--s-8);
+}
+
+/* Every H1 */
+.display {
+  font-size: var(--fs-display);
+  font-weight: var(--fw-display);
+  line-height: var(--lh-display);
+  letter-spacing: var(--track-display);
+  text-wrap: balance;
+}
+
+/* Section rules run edge to edge, like the skylines. The border image's outset paints past
+   the box without making the page scroll sideways. */
+.wall-head,
+.shelf {
+  margin-top: var(--s-8);
+  padding-top: var(--s-5);
+  border-top: 1px solid var(--line);
+  border-image: linear-gradient(var(--line), var(--line)) 1 / 1px 0 0 / 0 100vw;
+}
+
+/* Home: the wall */
+.wall-head {
   display: flex;
-  flex-direction: column;
-}
-
-/* Camera Image Styling */
-.camera-card img {
-  width: 100%;
-  height: 200px;
-  min-height: 200px;
-  max-height: 200px;
-  object-fit: cover;
-  object-position: center;
-  border-radius: 4px;
-  background-color: var(--bg-primary);
-  margin-bottom: 12px;
-  flex-shrink: 0;
-  display: block;
-}
-
-.camera-image-placeholder {
-  width: 100%;
-  height: 100%;
-  display: flex;
-  flex-direction: column;
+  flex-wrap: wrap;
+  align-items: center;
   justify-content: space-between;
+  gap: var(--s-3) var(--s-5);
 }
 
-/* Camera Metadata Typography */
-.camera-metadata {
+.wall-head h2,
+.prose h2,
+.keys-dialog h2 {
+  font-size: var(--fs-xl);
+  font-weight: var(--fw-bold);
+  letter-spacing: var(--track-head);
+}
+
+.search input {
+  width: 220px;
+  height: var(--control-h);
+  padding: 0 10px;
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  font-size: var(--fs-md);
+}
+
+.search input::placeholder {
+  color: var(--text-3);
+}
+
+.search input:focus {
+  outline: none;
+  border-color: var(--sodium);
+  box-shadow: 0 0 0 1px var(--sodium);
+}
+
+.search input::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 12px;
+  height: 12px;
+  background: var(--text-2);
+  cursor: pointer;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2 2l8 8M10 2l-8 8' stroke='%23000' stroke-width='1.6'/%3E%3C/svg%3E") center / 12px no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2 2l8 8M10 2l-8 8' stroke='%23000' stroke-width='1.6'/%3E%3C/svg%3E") center / 12px no-repeat;
+}
+
+.band {
+  margin-top: var(--s-6);
+}
+
+.band-title,
+.panel-head h3 {
+  font-size: var(--fs-lg);
+  font-weight: var(--fw-bold);
+  line-height: var(--lh-tight);
+}
+
+.band-title {
+  margin-bottom: var(--s-3);
+  color: var(--text-2);
+}
+
+/* A uniform grid: every card has the same frame and caption height */
+/* Every card in a grid has the same height, set by the longest name */
+.wall {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr));
+  grid-auto-rows: 1fr;
+  gap: var(--s-4);
+}
+
+/* Cards: the photo and its caption on a raised surface edged with the line colour, so a dark
+   frame keeps its edge against the page. Cards in a row share one height, and the note sits
+   at the bottom, so notes line up across a row whether a name takes one line or two. */
+.tile {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-}
-
-.camera-name {
-  font-size: 18px;
-  font-weight: 600;
-  color: var(--text-primary);
+  min-width: 0;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  padding-bottom: var(--s-3);
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  transition: border-color 120ms ease-out;
 }
 
-.camera-info-row {
-  display: flex;
-  align-items: center;
+.tile .tile-name,
+.tile .tile-note {
+  padding-inline: var(--s-3);
 }
 
-.direction-pill-card {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 2px 10px;
-  background-color: rgba(74, 158, 255, 0.15);
-  border: 1px solid rgba(74, 158, 255, 0.3);
-  border-radius: 12px;
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--accent);
-  white-space: nowrap;
+.tile .tile-name {
+  margin-top: 10px;
 }
 
-.direction-icon {
-  flex-shrink: 0;
+.tile .tile-note {
+  margin-top: auto;
+  padding-top: 2px;
 }
 
-.camera-direction {
-  font-size: 14px;
-  font-weight: 400;
-  color: var(--text-secondary);
+.tile:hover {
+  border-color: var(--text-3);
 }
 
-.camera-timestamp {
-  font-size: 13px;
-  font-weight: 400;
-  color: var(--text-secondary);
-}
-
-/* Unavailable state styling */
-.unavailable {
-  font-style: italic;
-  color: #808080;
-  opacity: 0.7;
-}
-
-/* Image Placeholder */
-.image-placeholder {
-  width: 100%;
-  height: 200px;
-  min-height: 200px;
-  max-height: 200px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  background-color: var(--bg-primary);
-  border-radius: 4px;
-  margin-bottom: 12px;
-  flex-shrink: 0;
-}
-
-.icon-camera-off {
-  opacity: 0.5;
-}
-
-/* Interaction States */
-.camera-card-link:hover .camera-card,
-.camera-card:hover {
-  border-color: var(--accent);
-  box-shadow: 0 4px 12px rgba(74, 158, 255, 0.2);
-}
-
-.camera-card-link:focus,
-.camera-card:focus {
-  outline: 2px solid var(--accent);
-  outline-offset: 4px;
-}
-
-.camera-card-link:active .camera-card,
-.camera-card:active {
-  opacity: 0.9;
-}
-
-/* Camera Detail Page Styles */
-.camera-detail-header {
-  position: sticky;
-  top: 64px; /* Site header height */
-  background: rgba(42, 42, 42, 0.95);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  padding: 20px 0;
-  z-index: 100;
-  border-bottom: 1px solid var(--border);
-  display: flex;
-  align-items: center;
-  transition: padding 300ms ease-out;
-}
-
-.camera-detail-header.compact {
-  padding: 12px 0;
-}
-
-.camera-detail-header.compact .camera-timestamp-header,
-.camera-detail-header.compact .camera-navigation-inline {
+/* Most cards have no note; they keep no empty line for one */
+.tile-note:empty {
   display: none;
 }
 
-.camera-detail-header.compact .camera-name {
-  font-size: 18px;
-}
-
-.header-content {
-  max-width: 1200px;
-  width: 100%;
-  margin: 0 auto;
-  padding: 0 20px;
-  display: flex;
-  align-items: center;
-}
-
-.header-metadata {
-  flex: 1;
-}
-
-.camera-title-row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.header-metadata .camera-name {
-  font-size: 24px;
-  margin: 0;
-}
-
-.direction-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 12px;
-  background-color: rgba(74, 158, 255, 0.15);
-  border: 1px solid rgba(74, 158, 255, 0.3);
-  border-radius: 16px;
-  font-size: 14px;
-  font-weight: 500;
-  color: var(--accent);
-  white-space: nowrap;
-}
-
-.camera-timestamp-header {
-  font-size: 14px;
-  color: var(--text-secondary);
-  margin-top: 8px;
-  font-weight: 400;
-  line-height: 1.5;
-}
-
-.timestamp-date {
-  font-weight: 600;
-  color: var(--text-primary);
+.tile-frame {
+  position: relative;
   display: block;
+  aspect-ratio: 16 / 10;
+  overflow: hidden;
+  background: var(--tone, var(--raised));
 }
 
-.camera-navigation-inline {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-}
-
-.nav-button-inline {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 36px;
-  height: 36px;
-  color: var(--text-secondary);
-  background-color: rgba(74, 158, 255, 0.1);
-  border-radius: 4px;
-  transition: all 200ms ease-out;
-}
-
-.nav-button-inline:hover {
-  color: var(--accent);
-  background-color: rgba(74, 158, 255, 0.2);
-}
-
-.camera-position-inline {
-  font-size: 14px;
-  font-weight: 500;
-  color: var(--text-secondary);
-  min-width: 60px;
-  text-align: center;
-}
-
-.header-metadata .camera-direction {
-  font-size: 16px;
-}
-
-.camera-detail-main {
-  max-width: 1200px;
-  margin: 40px auto;
-  padding: 0 20px;
-}
-
-.latest-snapshot-section {
-  margin-bottom: 40px;
-}
-
-.camera-detail-image {
+.tile-frame img {
   width: 100%;
-  max-width: 1200px;
-  height: auto;
-  border-radius: 8px;
-  margin-bottom: 16px;
-}
-
-@media (max-width: 767px) {
-  .camera-detail-image {
-    width: 100%;
-  }
-}
-
-.camera-timestamp-detail {
-  font-size: 14px;
-  color: var(--text-secondary);
-  text-align: center;
-}
-
-.image-placeholder-large {
-  width: 100%;
-  min-height: 400px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  background-color: var(--bg-secondary);
-  border-radius: 8px;
-  border: 1px solid var(--border);
-  gap: 16px;
-}
-
-.snapshot-history-section {
-  margin-top: 48px;
-}
-
-.section-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 20px;
-  gap: 16px;
-}
-
-.section-title {
-  font-size: 20px;
-  font-weight: 600;
-  color: var(--text-primary);
-  margin: 0;
-}
-
-.view-history-button {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 16px;
-  background-color: rgba(74, 158, 255, 0.1);
-  border: 1px solid rgba(74, 158, 255, 0.3);
-  border-radius: 6px;
-  font-size: 14px;
-  font-weight: 500;
-  color: var(--accent);
-  transition: all 200ms ease-out;
-  white-space: nowrap;
-}
-
-.view-history-button:hover {
-  background-color: rgba(74, 158, 255, 0.2);
-  border-color: var(--accent);
-}
-
-.view-history-button svg {
-  flex-shrink: 0;
-}
-
-.snapshot-history {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
-  gap: 16px;
-  max-width: 1200px;
-}
-
-.snapshot-thumbnail-link {
-  display: block;
-  text-decoration: none;
-}
-
-.snapshot-thumbnail-wrapper {
-  display: flex;
-  flex-direction: column;
-  background-color: var(--bg-secondary);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 12px;
-  gap: 8px;
-  transition: all 200ms ease-out;
-}
-
-.snapshot-thumbnail-link:hover .snapshot-thumbnail-wrapper {
-  border-color: var(--accent);
-  box-shadow: 0 4px 12px rgba(74, 158, 255, 0.2);
-}
-
-.snapshot-thumbnail-link:focus {
-  outline: 2px solid var(--accent);
-  outline-offset: 4px;
-  border-radius: 8px;
-}
-
-.snapshot-thumbnail {
-  width: 100%;
-  aspect-ratio: 1 / 1;
+  height: 100%;
   object-fit: cover;
-  border-radius: 4px;
-  cursor: pointer;
 }
 
-.snapshot-timestamp {
-  font-size: 13px;
-  color: var(--text-secondary);
-  text-align: left;
-  line-height: 1.2;
+/* Red light: no photo-coloured placeholder while a thumbnail loads */
+html.red .tile-frame {
+  background: var(--raised);
 }
 
-.snapshot-timestamp .timestamp-date {
-  font-weight: 600;
-  color: var(--text-primary);
+/* All-sky circles and portrait frames would lose too much to cropping */
+.tile.is-whole .tile-frame {
+  background: #000;
+}
+
+.tile.is-whole .tile-frame img {
+  object-fit: contain;
+}
+
+/* Names take a second line rather than losing the part that tells them apart */
+.tile-name,
+.row-name {
+  display: -webkit-box;
+  margin-top: var(--s-2);
+  overflow: hidden;
+  font-size: var(--fs-md);
+  font-weight: var(--fw-medium);
+  line-height: var(--lh-tight);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  text-wrap: balance;
+}
+
+/* Card and panel notes: a short label and a value on one line (camera-note.html). The
+   longest on a card, "Since September 30", fits the narrowest one. */
+.tile-note,
+.row-note {
   display: block;
-  font-size: 14px;
+  min-height: calc(var(--lh-meta) * 1em);
+  overflow: hidden;
+  color: var(--text-3);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-meta);
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
-.no-snapshots {
-  font-size: 16px;
-  color: var(--text-secondary);
-  font-style: italic;
-  text-align: center;
-  padding: 40px 20px;
+.tile:hover .tile-name {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
 }
 
-/* Camera Navigation */
-.camera-navigation {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 20px;
-  margin-top: 60px;
-  padding: 24px;
-  background-color: var(--bg-secondary);
-  border-radius: 8px;
-  border: 1px solid var(--border);
-}
-
-.nav-button {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 12px 20px;
-  background-color: var(--accent);
-  color: var(--bg-primary);
-  font-size: 16px;
-  font-weight: 500;
-  border-radius: 6px;
-  transition: all 200ms ease-out;
-  min-width: 44px;
-  min-height: 44px;
-  justify-content: center;
-}
-
-.nav-button:hover {
-  background-color: #5ba9ff;
-  transform: translateY(-1px);
-  box-shadow: 0 2px 8px rgba(74, 158, 255, 0.3);
-}
-
-.nav-button:active {
-  transform: translateY(0);
-}
-
-.nav-button:focus {
-  outline: 2px solid var(--accent);
+.tile:focus-visible {
+  outline: 2px solid var(--sodium);
   outline-offset: 2px;
 }
 
-.camera-position {
-  flex: 1;
-  text-align: center;
+.no-results {
+  padding: 48px 0;
+  color: var(--text-2);
 }
 
-.position-text {
-  font-size: 16px;
-  color: var(--text-secondary);
-  font-weight: 500;
+/* Not updating shelf. Its 16px column gap matches the wall's */
+.wall-small {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 160px), 1fr));
+  gap: var(--s-4);
 }
 
-@media (max-width: 767px) {
-  .camera-navigation {
-    flex-direction: column;
-    gap: 16px;
-    align-items: flex-start;
-  }
-  
-  .nav-button {
-    width: 100%;
-  }
-  
-  .camera-position {
-    order: -1;
-    width: 100%;
-    text-align: left;
-  }
+.wall-small .tile-frame img {
+  filter: grayscale(1);
+  opacity: 0.7;
 }
 
-/* Loading Skeleton States */
-.skeleton {
-  background: linear-gradient(
-    90deg,
-    var(--bg-secondary) 0%,
-    #3a3a3a 50%,
-    var(--bg-secondary) 100%
-  );
-  background-size: 200% 100%;
-  animation: shimmer 1.5s infinite;
-  border-radius: 4px;
+.wall-small .tile-name {
+  font-size: var(--fs-sm);
 }
 
-@keyframes shimmer {
-  0% {
-    background-position: -200% 0;
-  }
-  100% {
-    background-position: 200% 0;
-  }
+/* Summit hero: the Blender model with observatory labels placed by summit.js, and the H1
+   under it as its title. The render's top fifth is empty sky (hero.sky_top_pct), so the hero
+   moves up by that band, behind the masthead, which leaves the summit ridge 40px under the
+   horizon line (summit.js keeps the labels below the masthead). The title sits just under the
+   land's fading foot. The stage is 2.25:1, at least 760 px and at most the page wide. */
+.summit-hero {
+  --stage-w: max(760px, min(100vw, var(--page-max)));
+  --sky-band: calc(var(--stage-w) / 2.25 * 0.2);
+  position: relative;
+  margin: calc(-1 * var(--sky-band)) calc(-1 * var(--gutter)) 0;
 }
 
-.skeleton-card {
-  width: 320px;
-  height: 320px;
+.summit-title {
+  position: relative;
+  margin: var(--s-2) var(--gutter) 0;
 }
 
-.skeleton-image {
+/* Whose images these are, under the title */
+.summit-credit {
+  margin-top: var(--s-3);
+  color: var(--text-3);
+  font-size: var(--fs-md);
+  text-wrap: pretty;
+}
+
+.summit-scroll {
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+
+.summit-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+/* On a phone the edges fade where there is more of the summit to scroll to */
+.summit-scroll.is-scrollable {
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 var(--fade-l, 48px), #000 calc(100% - var(--fade-r, 48px)), transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 var(--fade-l, 48px), #000 calc(100% - var(--fade-r, 48px)), transparent);
+}
+
+.summit-scroll.at-start {
+  --fade-l: 0px;
+}
+
+.summit-scroll.at-end {
+  --fade-r: 0px;
+}
+
+.summit-stage {
+  position: relative;
   width: 100%;
-  height: 200px;
-  margin-bottom: 12px;
+  min-width: 760px;
 }
 
-.skeleton-text {
-  height: 16px;
-  margin-bottom: 8px;
-}
-
-.skeleton-text-short {
-  width: 60%;
-  height: 14px;
-}
-
-/* Mobile Responsive Styles */
-@media (max-width: 767px) {
-  /* Fix site header stars animation on mobile */
-  .site-header::after {
-    display: block;
-  }
-  
-  /* Camera detail header - stack vertically on mobile */
-  .header-content {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 16px;
-  }
-  
-  .header-metadata {
-    width: 100%;
-  }
-  
-  .camera-navigation-inline {
-    width: 100%;
-    justify-content: flex-start;
-  }
-  
-  .camera-title-row {
-    flex-wrap: wrap;
-  }
-  
-  .header-metadata .camera-name {
-    font-size: 20px;
-  }
-  
-  .camera-timestamp-header {
-    font-size: 13px;
-  }
-  
-  /* Previous snapshots - wrap instead of scroll */
-  .snapshot-history {
-    flex-wrap: wrap;
-    overflow-x: visible;
-    justify-content: flex-start;
-  }
-  
-  .snapshot-thumbnail-wrapper {
-    width: 100%;
-    max-width: 100%;
-  }
-  
-  .snapshot-thumbnail {
-    width: 100%;
-    height: auto;
-    aspect-ratio: 1 / 1;
-    object-fit: cover;
-    object-position: center;
-  }
-  
-  .snapshot-timestamp {
-    width: 100%;
-    font-size: 12px;
-  }
-  
-  /* Section header - stack on mobile */
-  .section-header {
-    flex-direction: column;
-    align-items: flex-start;
-  }
-  
-  .view-history-button {
-    width: 100%;
-    justify-content: center;
-  }
-}
-
-/* ============================================
-   FILTER CONTROLS
-   ============================================ */
-
-/* Filter Container - Main wrapper */
-.filter-container {
-  max-width: 2000px;
-  margin: 0 auto 2rem;
-  padding: 0 20px;
-}
-
-/* Filter Panel - Contains search and direction filters */
-/* Matches camera grid widths at different breakpoints:
-   - 1 card: 320px
-   - 2 cards: 664px (320 + 24 + 320)
-   - 3 cards: 1008px (320 + 24 + 320 + 24 + 320)
-   - 4 cards: 1352px (320*4 + 24*3)
-   - 5+ cards: 1696px (320*5 + 24*4) */
-.filter-panel {
-  background: var(--bg-secondary);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 1.25rem; /* align better with card paddings */
-  box-sizing: border-box; /* Include padding/border in max-width for exact alignment */
+.summit-render {
   width: 100%;
+  height: 100%;
+}
+
+.summit-wedges,
+.summit-leaders {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  overflow: visible;
+}
+
+.summit-wedges {
+  -webkit-mask-image: var(--mask);
+  mask-image: var(--mask);
+  -webkit-mask-size: 100% 100%;
+  mask-size: 100% 100%;
+}
+
+.summit-wedges polygon {
+  fill: color-mix(in srgb, var(--sodium) 32%, transparent);
+  stroke: var(--sodium);
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+  opacity: 0;
+  transition: opacity 150ms ease-out;
+}
+
+.summit-wedges polygon.is-soft {
+  opacity: 0.35;
+}
+
+.summit-wedges polygon.is-on {
+  opacity: 1;
+}
+
+/* A label, its leader and its dot on the roof are one callout: pointing at the label lights all
+   three (summit.js) */
+.summit-leaders line {
+  stroke: color-mix(in srgb, var(--text) 55%, transparent);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+  transition: opacity 150ms ease-out, stroke 150ms ease-out;
+}
+
+.summit-leaders line.is-selected,
+.summit-leaders line.is-hover {
+  stroke: var(--sodium);
+}
+
+.facility-dot {
+  position: absolute;
+  width: 7px;
+  height: 7px;
+  margin: -3.5px 0 0 -3.5px;
+  border-radius: 50%;
+  background: var(--text);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--night) 80%, transparent);
+  pointer-events: none;
+  transition: opacity 150ms ease-out, background-color 150ms ease-out;
+}
+
+.facility-dot.is-selected,
+.facility-dot.is-hover {
+  background: var(--sodium);
+}
+
+/* Before summit.js places them, labels sit just above their building. The height makes them
+   exactly 26px tall, so their borders fall on whole pixels; the text is centred on its capitals
+   (see "Boxed text"). */
+.facility-label {
+  position: absolute;
+  display: block;
+  height: 26px;
+  padding: 0 9px;
+  background: color-mix(in srgb, var(--night) 90%, transparent);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  color: var(--text);
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-bold);
+  line-height: 16px;
+  white-space: nowrap;
+  transform: translate(-50%, calc(-100% - 16px));
+  transition: opacity 150ms ease-out, border-color 150ms ease-out, background-color 150ms ease-out, color 150ms ease-out;
+}
+
+/* A 44px tall target on touch screens, without changing the label's size */
+@media (pointer: coarse) {
+  .facility-label::before {
+    content: "";
+    position: absolute;
+    inset: -9px -3px;
+  }
+}
+
+.facility-label.is-placed {
+  transform: none;
+}
+
+@media (hover: hover) {
+  .facility-label:hover {
+    border-color: var(--sodium);
+  }
+}
+
+.facility-label.is-selected {
+  background: var(--sodium);
+  border-color: var(--sodium);
+  color: var(--ink);
+}
+
+/* With an observatory picked, everything else steps back so nothing competes with it */
+.summit-hero.has-selection .facility-label:not(.is-selected),
+.summit-hero.has-selection .facility-dot:not(.is-selected),
+.summit-hero.has-selection .summit-leaders line:not(.is-selected) {
+  opacity: 0.18;
+}
+
+.summit-hero.has-selection .facility-label:not(.is-selected):hover,
+.summit-hero.has-selection .facility-label:not(.is-selected):focus-visible,
+.summit-hero.has-selection .facility-dot.is-hover,
+.summit-hero.has-selection .summit-leaders line.is-hover {
+  opacity: 1;
+}
+
+/* On a phone, a label the scroller's edge would cut waits off screen; its dot stays */
+.summit-hero .facility-label.is-cut:not(.is-selected),
+.summit-hero .summit-leaders line.is-cut:not(.is-selected) {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.summit-hint {
+  margin: var(--s-2) var(--gutter) 0;
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+}
+
+/* The panel always opens in the same place: under the model, the width of the page. The
+   sodium bar spans its full width with square corners. */
+.facility-panel {
+  margin: calc(var(--s-4) + var(--bar)) var(--gutter) 0;
+  padding: var(--s-4);
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-top: 0;
+  box-shadow: 0 calc(-1 * var(--bar)) 0 var(--sodium);
+}
+
+.panel-head {
   display: flex;
-  flex-direction: column;
-  gap: 1.5rem;
-  margin: 0 auto 1rem;
-  max-width: 1696px; /* Matches 5 cards + gaps */
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-3);
 }
 
-/* Adjust filter panel width to match visible cards at different breakpoints */
-@media (max-width: 1750px) {
-  .filter-panel {
-    max-width: 1352px; /* 4 cards */
-  }
-  
-  .filter-toggle {
-    max-width: 1352px; /* Matches filter-panel */
-  }
+.panel-close {
+  display: inline-grid;
+  place-items: center;
+  width: var(--control-h);
+  height: var(--control-h);
+  padding: 0;
+  background: none;
+  border: 0;
+  margin-right: calc((var(--control-h) - 0.45em) / -2);   /* the x glyph (0.45em), not its target, ends on the padding edge */
+  color: var(--text-2);
+  font-size: var(--fs-xl);
+  line-height: 1;
 }
 
-@media (max-width: 1406px) {
-  .filter-panel {
-    max-width: 1008px; /* 3 cards */
-  }
-  
-  .filter-toggle {
-    max-width: 1008px; /* Matches filter-panel */
-  }
+.panel-close:hover {
+  color: var(--text);
 }
 
-@media (max-width: 1062px) {
-  .filter-panel {
-    max-width: 664px; /* 2 cards */
-  }
-  
-  .filter-toggle {
-    max-width: 664px; /* Matches filter-panel */
-  }
+.panel-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 190px), 1fr));
+  gap: var(--s-4) var(--s-3);
+  margin-top: var(--s-3);
+  padding: 0;
+  list-style: none;
 }
 
-/* When grid gap shrinks to 16px on small screens, adjust 2-card width to 656px
-   Container has 20px padding on both sides (40px total), so 2 cards fit at viewport >= 696px (656 + 40) */
-@media (max-width: 767px) and (min-width: 696px) {
-  .filter-panel,
-  .filter-toggle {
-    max-width: 656px; /* 320 * 2 + 16 gap */
-  }
+.panel-list a {
+  display: block;
 }
 
-/* <=695px: 1 card width (656 + 40 padding = 696px threshold for 2 cards) */
-@media (max-width: 695px) {
-  .filter-panel {
-    max-width: 320px; /* 1 card */
-  }
-  
-  .filter-toggle {
-    max-width: 320px; /* Matches filter-panel */
-  }
+.panel-frame {
+  display: block;
+  aspect-ratio: 16 / 10;
+  overflow: hidden;
+  background: #000;
 }
 
-/* Filter Groups - Individual filter sections */
-.filter-group {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
+.panel-frame img {
   width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 
-/* Filter Labels */
-.filter-label {
-  font-size: 0.875rem;
-  font-weight: 500;
-  color: var(--text-secondary);
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
+.panel-frame.is-whole img {
+  object-fit: contain;
 }
 
-/* Search Input */
-.filter-search {
-  width: 100%;
-  max-width: 100%;
-  padding: 0.75rem 1rem;
-  background: var(--bg-primary);
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  color: var(--text-primary);
-  font-size: 1rem;
-  transition: border-color 0.2s, box-shadow 0.2s;
+.panel-list .is-quiet img {
+  filter: grayscale(1);
+  opacity: 0.7;
 }
 
-.filter-search:focus {
+/* The same hover as the cards on the wall */
+.panel-list a:hover .row-name,
+.panel-list a:focus-visible .row-name {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+
+.panel-list a:focus-visible {
   outline: none;
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px rgba(74, 158, 255, 0.1);
 }
 
-.filter-search::placeholder {
-  color: var(--text-secondary);
-  opacity: 0.6;
+.panel-list a:focus-visible .panel-frame {
+  outline: 2px solid var(--sodium);
+  outline-offset: 2px;
 }
 
-/* Direction Filter Container */
-.direction-filter-container {
+/* Camera page, and the 404's way back */
+/* Camera navigation, in the site's controls: All cameras is a .tool, and Previous and Next are
+   one segmented pair, like the viewer's modes. Their words are flex items trimmed to the cap
+   height, so they sit centred in the box like a button's. */
+.crumbs {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem;
   align-items: center;
+  gap: var(--s-2) var(--s-4);
 }
 
-/* Direction Toggle Buttons (Pills/Chips) */
-.direction-toggle {
-  padding: 0.5rem 1rem;
-  background: var(--bg-primary);
-  border: 1px solid var(--border);
-  border-radius: 20px;
-  color: var(--text-secondary);
-  font-size: 0.875rem;
-  font-weight: 500;
-  cursor: pointer;
-  transition: all 0.2s;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
+.crumbs + .prose {
+  margin-top: var(--s-5);
 }
 
-.direction-toggle:hover {
-  background: var(--bg-secondary);
-  border-color: var(--accent);
-  color: var(--text-primary);
-}
-
-.direction-toggle:active {
-  transform: scale(0.95);
-}
-
-/* Active State for Toggle Buttons */
-.direction-toggle.active {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: #ffffff;
-  font-weight: 600;
-}
-
-.direction-toggle.active:hover {
-  background: #3a8eef;
-  border-color: #3a8eef;
-}
-
-/* Mobile Filter Toggle Button */
-.filter-toggle {
-  display: none; /* Hidden on desktop */
-  box-sizing: border-box; /* Include padding/border in max-width for exact alignment */
-  width: 100%;
-  margin: 0 auto 1rem;
-  padding: 1rem;
-  background: var(--bg-secondary);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  color: var(--text-primary);
-  font-size: 1rem;
-  font-weight: 500;
-  cursor: pointer;
+.crumb-back,
+.pager-link {
+  display: inline-flex;
   align-items: center;
-  justify-content: center;
-  gap: 0.5rem;
-  transition: background 0.2s, border-color 0.2s;
+  gap: var(--s-2);
+  min-width: 0;
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-medium);
+  white-space: nowrap;
+  transition: color 120ms ease-out, border-color 120ms ease-out, background-color 120ms ease-out;
 }
 
-.filter-toggle:hover {
-  background: var(--bg-primary);
-  border-color: var(--accent);
+.crumb-back > span,
+.pager-link > span {
+  text-box: trim-both cap alphabetic;
 }
 
-/* Chevron icons: swap without animation */
-.filter-toggle .chevron { display: inline-block; }
-.filter-toggle .chevron-up { display: none; }
-.filter-toggle[aria-expanded="true"] .chevron-down { display: none; }
-.filter-toggle[aria-expanded="true"] .chevron-up { display: inline-block; }
-
-/* No Results Message */
-
-/* No Results Message - match grid width */
-.no-results {
-  width: 100%;
-  max-width: 1696px; /* 5 cards */
-  margin: 4rem auto;
-  padding: 2rem 1.5rem;
-  background: var(--bg-secondary);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  text-align: center;
+.crumb-back {
+  height: var(--control-h);
+  padding: 0 var(--s-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
 }
 
-@media (max-width: 1750px) { .no-results { max-width: 1352px; } }
-@media (max-width: 1406px) { .no-results { max-width: 1008px; } }
-@media (max-width: 1062px) { .no-results { max-width: 664px; } }
-@media (max-width: 767px) and (min-width: 696px) { .no-results { max-width: 656px; } }
-@media (max-width: 695px) { .no-results { max-width: 320px; } }
-
-.no-results-message {
-  font-size: 1.25rem;
-  color: var(--text-secondary);
-  margin-bottom: 1.5rem;
+.crumb-back:hover {
+  color: var(--text);
+  border-color: var(--text-3);
 }
 
-/* Clear Filters Button */
-.btn-clear-filters {
-  padding: 0.75rem 2rem;
-  background: var(--accent);
-  border: none;
-  border-radius: 6px;
-  color: #ffffff;
-  font-size: 1rem;
-  font-weight: 500;
-  cursor: pointer;
-  transition: background 0.2s, transform 0.1s;
+.pager {
+  display: inline-flex;
+  min-width: 0;
+  margin-left: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
 }
 
-.btn-clear-filters:hover {
-  background: #3a8eef;
+.pager-link {
+  height: calc(var(--control-h) - 2px);
+  max-width: 300px;
+  padding: 0 14px;
 }
 
-.btn-clear-filters:active {
-  transform: scale(0.98);
+.pager-link + .pager-link {
+  border-left: 1px solid var(--line);
 }
 
-/* Mobile Responsive Styles - 768px breakpoint */
-@media (max-width: 768px) {
-  /* Remove extra padding on mobile - use container's padding */
-  .filter-container {
-    padding: 0;
-  }
-  
-  /* Show mobile filter toggle button */
-  .filter-toggle {
-    display: flex;
-  }
+.pager-link:hover {
+  background: var(--raised);
+  color: var(--text);
+}
 
-  /* Hide filter panel by default on mobile */
-  .filter-panel {
+.pager-link:focus-visible {
+  outline-offset: -2px;
+}
+
+/* Previous and Next are quiet labels before the camera's name (on phones, where the names are
+   hidden, they are the links' text) */
+.pager-label {
+  color: var(--text-3);
+}
+
+.pager-link:hover .pager-label {
+  color: var(--text-2);
+}
+
+/* A long name ends in an ellipsis. Its box is trimmed to the capitals, so padding (taken back
+   by the margin) keeps the descenders inside the clip. */
+.pager-name {
+  overflow: hidden;
+  margin-block: -0.4em;
+  padding-block: 0.4em;
+  text-overflow: ellipsis;
+}
+
+.camera-head {
+  margin: var(--s-5) 0;
+}
+
+/* Always one line tall, even when empty, so the photo sits at the same height on every
+   camera page */
+.camera-facing {
+  min-height: 1.5em;
+  margin-top: var(--s-2);
+  color: var(--text-2);
+  font-size: var(--fs-lg);
+}
+
+/* Narrow screens: the status goes on its own line, without the separator */
+@media (max-width: 700px) {
+  .facing-sep {
     display: none;
-    flex-direction: column;
-    gap: 1.5rem;
   }
 
-  /* Show filter panel when toggle is expanded */
-  .filter-toggle[aria-expanded="true"] + .filter-panel {
-    display: flex;
-  }
-
-  /* Full width filter groups on mobile */
-  .filter-group {
-    width: 100%;
-  }
-
-  .filter-group:first-child {
-    min-width: 100%;
-  }
-
-  /* Stack direction toggles on mobile */
-  .direction-filter-container {
-    justify-content: flex-start;
-  }
-
-  /* Adjust no-results padding on mobile */
-  .no-results {
-    margin: 2rem auto;
-    padding: 2rem 1rem;
-  }
-
-  .no-results-message {
-    font-size: 1.125rem;
+  .facing-sep + .status-item {
+    display: block;
   }
 }
 
+.camera-layout {
+  display: grid;
+  gap: var(--s-6);
+}
+
+@media (min-width: 1200px) {
+  .camera-layout {
+    grid-template-columns: minmax(0, 68fr) minmax(300px, 32fr);
+    align-items: start;
+  }
+
+  /* The side column starts level with the photo, not the toolbar */
+  .camera-side {
+    padding-top: calc(var(--control-h) + var(--s-3));
+  }
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2);
+  margin-bottom: var(--s-3);
+}
+
+.toolbar-spacer {
+  flex: 1;
+}
+
+.segmented {
+  display: inline-flex;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.segmented button {
+  height: calc(var(--control-h) - 2px);
+  padding: 0 14px;
+  background: none;
+  border: 0;
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-medium);
+}
+
+.segmented button + button {
+  border-left: 1px solid var(--line);
+}
+
+.segmented button:not([aria-checked="true"]):not(:disabled):hover {
+  background: var(--raised);
+  color: var(--text);
+}
+
+.segmented button:focus-visible {
+  outline-offset: -2px;
+}
+
+.segmented button:disabled {
+  color: var(--quiet);
+  cursor: not-allowed;
+}
+
+.gain {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+}
+
+.gain input {
+  width: 110px;
+}
+
+/* Landscape cameras: the stage is as wide as the photo can be at 78% of the screen's height,
+   so the toolbar, photo, caption and timeline share both edges. Square and portrait cameras
+   (.is-tall): the frame spans the column and the photo is centred in it on black, like the
+   whole-frame cards. */
+.stage:not(.is-tall) {
+  max-width: calc(78svh * var(--ar, 1.5));
+}
+
+.stage-frame {
+  position: relative;
+  width: 100%;
+  max-height: 78svh;
+  aspect-ratio: var(--ar, 1.5);
+  overflow: hidden;
+  background: #000;
+  touch-action: pan-y;
+  -webkit-touch-callout: none;
+}
+
+.stage-frame:focus-visible {
+  outline-offset: 3px;
+}
+
+.stage-images {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  height: 100%;
+  max-width: 100%;
+  aspect-ratio: var(--ar, 1.5);
+  isolation: isolate;
+  translate: -50% 0;
+  background: var(--tone, #000);
+}
+
+html.red .stage-images {
+  background: #000;
+}
+
+.stage-images img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.keepout {
+  position: absolute;
+  display: none;
+  background: #000;
+}
+
+.wipe-seam {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: var(--seam, 50%);
+  display: none;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--sodium);
+  pointer-events: none;
+}
+
+.stage-frame[data-mode="view"] .frame-b {
+  display: none;
+}
+
+.stage-frame[data-mode="wipe"] .frame-a {
+  clip-path: inset(0 calc(100% - var(--seam, 50%)) 0 0);
+}
+
+.stage-frame[data-mode="wipe"] {
+  cursor: ew-resize;
+}
+
+.stage-frame[data-mode="wipe"] .wipe-seam {
+  display: block;
+}
+
+.stage-frame[data-mode="blink"].show-b .frame-a {
+  visibility: hidden;
+}
+
+.stage-frame[data-mode="diff"] .stage-images {
+  filter: brightness(var(--gain, 3));
+}
+
+.stage-frame[data-mode="diff"] .frame-a {
+  mix-blend-mode: difference;
+}
+
+.stage-frame[data-mode="diff"] .keepout {
+  display: block;
+}
+
+.stage-frame.is-bright:not([data-mode="diff"]) .stage-images img {
+  filter: brightness(4) contrast(1.3);
+}
+
+.stage-empty {
+  padding: 64px 0;
+  color: var(--text-2);
+}
+
+.stage-captions {
+  margin-top: var(--s-3);
+}
+
+.cap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 10px;
+  color: var(--text-2);
+  font-size: var(--fs-md);
+}
+
+.cap + .cap {
+  margin-top: var(--s-1);
+}
+
+.cap-time {
+  color: var(--text);
+  font-weight: var(--fw-medium);
+}
+
+.cap-chip {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: var(--radius);
+  padding-top: 2px;            /* centred on its capital (see "Boxed text") */
+  color: var(--ink);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-bold);
+}
+
+.cap-chip-a {
+  background: var(--sodium);
+}
+
+.cap-chip-b {
+  background: var(--twilight);
+}
+
+.cap-reason {
+  color: var(--text-3);
+}
+
+.stage-frame[data-mode="view"] ~ .stage-captions .cap-chip-a {
+  display: none;
+}
+
+/* While comparing, a wrapped caption line starts under the time, not under the chip */
+.stage-frame:not([data-mode="view"]) ~ .stage-captions .cap {
+  position: relative;
+  padding-left: 30px;
+}
+
+.stage-frame:not([data-mode="view"]) ~ .stage-captions .cap-chip {
+  position: absolute;
+  top: -1px;
+  left: 0;
+}
+
+.timeline {
+  position: relative;
+  margin-top: var(--s-5);
+}
+
+.timeline-sky {
+  display: block;
+  width: 100%;
+  height: 40px;
+  image-rendering: auto;
+}
+
+/* Red light: the sky strip in shades of the one red, multiplied in over its greys */
+html.red .timeline-sky {
+  filter: grayscale(1) brightness(0.6);
+}
+
+/* Red light: the mark, the model and the map in shades of the same red (#red-light in
+   footer.html) */
+.filters {
+  position: absolute;
+}
+
+html.red .wordmark .mark,
+html.red .summit-render,
+html.red .locator-map img {
+  filter: url("#red-light");
+}
+
+html.red .timeline::before {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: 40px;
+  background: var(--sodium);
+  mix-blend-mode: multiply;
+  pointer-events: none;
+}
+
+html.red .timeline-ticks {
+  z-index: 2;
+}
+
+/* Inset so the A and B bars at either end stay inside the strip */
+.timeline-ticks {
+  position: absolute;
+  inset: 0 2px auto 2px;
+  height: 40px;
+}
+
+.tick {
+  position: absolute;
+  top: 0;
+  width: 24px;
+  height: 40px;
+  padding: 0;
+  margin-left: -12px;
+  background: none;
+  border: 0;
+}
+
+.tick::before {
+  content: "";
+  position: absolute;
+  left: 11px;
+  top: 6px;
+  bottom: 6px;
+  width: 2px;
+  background: color-mix(in srgb, var(--text) 80%, transparent);
+}
+
+.tick:not(.is-a):not(.is-b):hover::before {
+  top: 2px;
+  bottom: 2px;
+  background: var(--text);
+}
+
+.tick.is-frozen::before {
+  background: repeating-linear-gradient(color-mix(in srgb, var(--text) 80%, transparent) 0 3px, transparent 3px 6px);
+}
+
+.tick.is-a::before,
+.tick.is-b::before {
+  left: 10px;
+  top: 0;
+  bottom: 0;
+  width: 4px;
+  box-shadow: 0 0 0 1px var(--night);
+}
+
+.tick.is-a::before {
+  background: var(--sodium);
+}
+
+.tick.is-b::before {
+  background: var(--twilight);
+}
+
+.tick.is-a::after,
+.tick.is-b::after {
+  position: absolute;
+  left: 50%;
+  top: -16px;
+  transform: translateX(-50%);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-bold);
+  line-height: 1;
+}
+
+.tick.is-a::after {
+  content: "A";
+  color: var(--sodium);
+}
+
+.tick.is-b::after {
+  content: "B";
+  color: var(--twilight);
+}
+
+/* A and B a few pixels apart: the B letter steps aside (compare.js sets the classes) */
+.timeline.ab-near .tick.is-b::after {
+  transform: translateX(calc(-50% - 9px));
+}
+
+.timeline.ab-near.b-after .tick.is-b::after {
+  transform: translateX(calc(-50% + 9px));
+}
+
+/* Nothing is compared in View, so no letter */
+.stage-frame[data-mode="view"] ~ .timeline .tick.is-a::after {
+  content: none;
+}
+
+.timeline-frozen {
+  position: absolute;
+  top: 0;
+  height: 40px;
+  background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--night) 55%, transparent) 0 4px, transparent 4px 8px);
+  pointer-events: none;
+}
+
+.timeline-ends {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 6px;
+  color: var(--text-3);
+  font-size: var(--fs-xs);
+}
+
+/* Camera page: side column */
+.camera-side {
+  display: grid;
+  gap: var(--s-5);
+  align-content: start;
+}
+
+/* Between phone and desktop the map sits beside the notes instead of above them */
+@media (min-width: 700px) and (max-width: 1199px) {
+  .camera-side:has(> .locator) {
+    grid-template-columns: minmax(240px, 340px) minmax(0, 1fr);
+    grid-template-rows: auto auto auto 1fr;
+    column-gap: var(--s-7);
+    row-gap: var(--s-5);
+  }
+
+  .camera-side:has(> .locator) > .locator {
+    grid-row: 1 / -1;
+  }
+
+  .camera-side:has(> .locator) > :not(.locator) {
+    grid-column: 2;
+  }
+}
+
+/* The render is square; the map shows its rows 10 to 88, where the summit is (locator.html) */
+.locator-map {
+  position: relative;
+  max-width: 520px;
+}
+
+.locator-map img {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 100 / 78;
+  object-fit: cover;
+  object-position: 50% 45.45%;
+}
+
+.locator-map svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.locator-wedge {
+  fill: color-mix(in srgb, var(--sodium) 28%, transparent);
+  stroke: var(--sodium);
+  stroke-width: 1.2;
+  vector-effect: non-scaling-stroke;
+}
+
+.locator-pin {
+  fill: var(--text);
+  stroke: var(--night);
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+}
+
+.locator-n {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  color: var(--text-3);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-bold);
+  line-height: 1;
+}
+
+.field-note {
+  max-width: 62ch;
+  color: var(--text-2);
+  font-size: var(--fs-lg);
+  line-height: var(--lh-body);
+}
+
+.field-note p + p {
+  margin-top: 10px;
+}
+
+.facts {
+  display: grid;
+  gap: var(--s-2);
+  font-size: var(--fs-md);
+}
+
+.facts div {
+  display: grid;
+  grid-template-columns: 110px 1fr;
+  gap: var(--s-3);
+}
+
+.facts dt {
+  color: var(--text-3);
+}
+
+.facts dd {
+  color: var(--text-2);
+}
+
+.side-links a {
+  color: var(--text-2);
+  font-size: var(--fs-md);
+  text-decoration: underline;
+  text-decoration-color: var(--line);
+  text-underline-offset: 3px;
+}
+
+.side-links a:hover {
+  color: var(--text);
+  text-decoration-color: currentColor;
+}
+
+/* Prose pages. The measure applies to the text, not the H1 */
+.prose > :not(h1) {
+  max-width: 34em;
+}
+
+.prose h1 {
+  margin-bottom: var(--s-5);
+}
+
+.prose h2 {
+  margin: var(--s-7) 0 var(--s-3);
+}
+
+.prose p,
+.prose ul {
+  margin-bottom: var(--s-4);
+  color: var(--text-2);
+  font-size: var(--fs-lg);
+  line-height: 1.7;
+}
+
+.prose p {
+  text-wrap: pretty;
+}
+
+.prose ul {
+  padding-left: 20px;
+}
+
+.prose strong {
+  color: var(--text);
+  font-weight: var(--fw-medium);
+}
+
+.prose a {
+  color: var(--text);
+  text-decoration: underline;
+  text-decoration-color: var(--line);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+
+.prose a:hover {
+  text-decoration-color: currentColor;
+}
+
+/* Footer: mirrors the masthead. Credits on the left, the two switches on the right, on the
+   credits' first baseline and the column's edge */
+.site-footer {
+  padding: 0 var(--gutter) max(var(--s-6), var(--gutter));
+  color: var(--text-3);
+  font-size: var(--fs-sm);
+}
+
+.footer-skyline {
+  margin-bottom: var(--s-5);
+}
+
+.footer-row {
+  display: grid;
+  grid-template-columns: minmax(0, 92ch) auto;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--s-4) var(--s-8);
+  max-width: var(--column-max);
+  margin-inline: auto;
+}
+
+.footer-credits p {
+  text-wrap: pretty;
+}
+
+.footer-credits p + p {
+  margin-top: var(--s-1);
+}
+
+.footer-controls {
+  display: flex;
+  gap: var(--s-2);
+}
+
+.site-footer a,
+.summit-credit a {
+  color: var(--text-2);
+  text-decoration: underline;
+  text-decoration-color: var(--line);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+
+.site-footer a:hover,
+.summit-credit a:hover {
+  color: var(--text);
+  text-decoration-color: currentColor;
+}
+
+@media (max-width: 760px) {
+  .footer-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* The dialog lists hardware keys only */
+@media (hover: none) and (pointer: coarse) {
+  [data-keys-open] {
+    display: none;
+  }
+}
+
+/* Keyboard dialog */
+.keys-dialog {
+  width: min(520px, calc(100% - 2 * var(--gutter)));
+  max-width: none;
+  max-height: calc(100% - 2 * var(--gutter));
+  margin: auto;
+  overflow: auto;
+  padding: var(--s-5);
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  color: var(--text);
+}
+
+.keys-dialog::backdrop {
+  background: rgb(0 0 0 / 0.6);
+}
+
+.keys-dialog h2 {
+  margin-bottom: var(--s-4);
+}
+
+.keys-dialog dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: var(--s-2) var(--s-4);
+  font-size: var(--fs-md);
+}
+
+.keys-dialog dt {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s-1);
+  margin-top: -2px;
+}
+
+.keys-dialog dd {
+  color: var(--text-2);
+}
+
+.keys-toggle {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s-2);
+  margin: var(--s-5) 0;
+  color: var(--text-2);
+  font-size: var(--fs-md);
+}
+
+.keys-toggle input {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  margin: 3px 0 0;
+}
+
+.keys-dialog form {
+  display: flex;
+  justify-content: flex-end;
+}
+
+kbd {
+  display: inline-block;
+  min-width: 22px;
+  height: 22px;
+  padding: 2px 6px 0;          /* centred on its capitals (see "Boxed text") */
+  background: var(--raised-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  font: inherit;
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-medium);
+  line-height: 18px;
+  text-align: center;
+  vertical-align: 1px;
+}
+
+@media (max-width: 480px) {
+  .keys-dialog dl {
+    grid-template-columns: 1fr;
+    row-gap: 2px;
+  }
+
+  .keys-dialog dd {
+    margin-bottom: var(--s-2);
+  }
+}
+
+/* Tablets: three columns of cards; phones: two */
+@media (min-width: 541px) and (max-width: 900px) {
+  .wall:not(.wall-small) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--s-3);
+  }
+}
+
+@media (max-width: 540px) {
+  .wall:not(.wall-small) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--s-3);
+  }
+
+  /* Two cards a row: a little less padding and smaller notes, so "Since September 30" fits a
+     320px phone's card */
+  .tile .tile-name,
+  .tile .tile-note {
+    padding-inline: 10px;
+  }
+
+  .tile-note {
+    font-size: var(--fs-xs);
+  }
+
+  /* The shelf takes the wall's two columns, even on 360px phones */
+  .wall-small {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: var(--s-3);
+  }
+}
+
+/* Small screens */
+@media (max-width: 600px) {
+  .wall-head {
+    flex-wrap: nowrap;
+  }
+
+  .search {
+    flex: 0 1 220px;
+  }
+
+  /* 16px stops iOS from zooming the page when the field gets focus */
+  .search input {
+    width: 100%;
+    font-size: var(--fs-lg);
+  }
+
+  .panel-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--s-4) var(--s-3);
+  }
+
+  .pager-name {
+    display: none;
+  }
+
+  .pager-label {
+    color: inherit;
+  }
+
+  /* Gain gets its own row, so Brighten stays put when Diff is chosen */
+  .gain {
+    order: 3;
+    flex: 1 0 100%;
+  }
+
+  .gain input {
+    flex: 1;
+    width: auto;
+  }
+
+  .stage-frame {
+    max-height: 62svh;
+  }
+
+  .stage:not(.is-tall) {
+    max-width: calc(62svh * var(--ar, 1.5));
+  }
+}
+
+/* Arrivals. A thumbnail fades in over its tone instead of popping in (main.js marks the ones
+   still loading); the observatory panel and the Keyboard dialog fade in when they open. */
+.tile-frame img,
+.panel-frame img {
+  transition: opacity 240ms ease-out;
+}
+
+.tile-frame img.is-loading,
+.panel-frame img.is-loading {
+  opacity: 0;
+}
+
+.facility-panel,
+.keys-dialog,
+.keys-dialog::backdrop {
+  transition: opacity 160ms ease-out, translate 160ms ease-out;
+}
+
+@starting-style {
+  .facility-panel,
+  .keys-dialog[open] {
+    opacity: 0;
+    translate: 0 4px;
+  }
+
+  .keys-dialog[open]::backdrop {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+    animation: none !important;
+    scroll-behavior: auto !important;
+  }
+}
