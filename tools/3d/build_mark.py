@@ -2,8 +2,8 @@
 (B) from the right, so its terminator splits it like the Wipe view; and the site's social card
 (Blender 5.2, Cycles on the GPU).
 
-Run from the repo root, with Blender 5.2 as blender (about 20 seconds; ffmpeg must be on PATH, as
-for build_summit.py):
+Run from the repo root, with Blender 5.2 as blender (about a minute, most of it the card's
+clouds; ffmpeg must be on PATH, as for build_summit.py):
     blender --background --factory-startup --python tools/3d/build_mark.py
     ... --python tools/3d/build_mark.py -- --out DIR     writes everything under DIR instead
 The card's fonts are static instances of the site's variable Overpass (static/fonts, SIL OFL),
@@ -20,10 +20,10 @@ Writes (sRGB, straight alpha)
     static/brand/mark.webp, mark@2x.webp, mark@3x.webp   the header mark, MARK_H px tall at 1x,
                                                       transparent, lossless (lossy WebP blotches
                                                       its colour at this size)
-    static/brand/og.jpg                               the social card, 1200 x 630: the lockup
-                                                      (dome and wordmark, as in the masthead) and
-                                                      the home page's title over the afternoon
-                                                      summit model (static/3d/hero-afternoon.webp)
+    static/brand/og.jpg                               the social card, 1200 x 630: the summit at
+                                                      dusk (static/3d/hero-dusk.webp) standing out
+                                                      of a sea of clouds under a starry sky
+                                                      (card_sky.py), the lockup in the top left
     static/favicon/favicon-16x16.png, favicon-32x32.png, favicon.ico (16, 32, 48) and static/favicon.ico:
                                                       the dome on a rounded square of the page colour
     static/favicon/apple-touch-icon.png, android-chrome-192x192.png, android-chrome-512x512.png:
@@ -46,10 +46,10 @@ import tempfile
 import zlib
 
 FONT_SRC = 'static/fonts/overpass-latin.woff2'
-FONT_WEIGHTS = (500, 800)          # main.css .wordmark-a, .wordmark-b; the card's title is 500
+FONT_WEIGHTS = (500, 600, 800)     # main.css .wordmark-a, .wordmark-b; the card's line is 600
 FONT_DIR = 'tools/3d/inputs'
 WORDMARK = (('HAWAII', 500), ('DIFF', 800))      # as the masthead sets it (main.css .wordmark)
-TITLE = ('Mauna Kea observatory cameras', 500)   # the home page's H1
+TITLE = ('MAUNA KEA OBSERVATORY CAMERAS', 600)   # the home page's H1, as the card's line under the wordmark
 
 
 def make_fonts(root):
@@ -66,6 +66,7 @@ def make_fonts(root):
         sub.populate(unicodes=range(0x20, 0x7F))
         sub.subset(font)
         font.flavor = None
+        font.recalcTimestamp = False                      # the source's date, so reruns give the same bytes
         font.save(os.path.join(root, FONT_DIR, f'overpass-{w}.ttf'))
         # GPOS pair kerning (lookup type 2, maybe inside extensions), as the browser applies it,
         # for each pair of letters the card sets in this weight
@@ -467,19 +468,26 @@ print(f'mark {W1} x {MARK_H} px at 1x')
 
 
 # ---------------------------------------------------------------- the social card
-# 1200 x 630 (Open Graph). X shows it at 2:1, cropping 15 px top and bottom, and some apps show
-# it 300 px wide, so the lockup and the title stay in the middle and large: the wordmark's
-# capitals are 39 px tall here, 10 px at 300 wide, and both lines fit a centred square crop. The lockup is the masthead's (main.css
-# .wordmark): the dome 30/16 of the type size tall and 10/16 before the text, its foot 9/16
-# under the baseline.
+# 1200 x 630 (Open Graph): the summit at dusk, standing out of a sea of clouds under a starry
+# sky (card_sky.py), with the lockup in the top left. The dome is as tall as the two lines
+# beside it, from the wordmark's cap top to the line's baseline; the wordmark is set as the
+# masthead sets it; the line under it is the home page's title in capitals, tracked so it ends
+# where the wordmark ends. The card is composed in sRGB, as a browser composes a page.
+sys.path.insert(0, HERE)
+import card_sky  # noqa: E402
+
 REPO = os.path.dirname(os.path.dirname(HERE))
 OG_W, OG_H, OG_SS = 1200, 630, 2
-OG_TYPE, OG_TITLE = 56.0, 38.0          # type sizes, px
-OG_TOP = 60.0                           # top of the dome, px
-OG_GAP = 54.0                           # the dome's foot to the title's baseline, px
-OG_HERO_W, OG_HERO_DROP = 1200, 60      # the model's width, px, and how far its soft foot runs off the card
+OG_MARGIN = 64                          # the card's one margin: left and top of the lockup
+OG_WORD, OG_LINE = 72.0, 20.0           # type sizes, px
+OG_ROWS = 13.0                          # the wordmark's baseline to the line's cap top, px
+OG_MARK_GAP = 18.0                      # the dome to the text, px
 TRACK = 0.14                            # letter-spacing of the wordmark, em
-INK, TITLE_INK = srgb('#e3e6eb'), srgb('#a0a7b2')
+HORIZON, SUN_X = 336.0, 1300.0          # the horizon's row; the sun, just set beyond the right edge
+HERO_SCALE, HERO_X, HERO_Y = 0.55, -110, 150    # the dusk render's size and place on the card
+WORD_TOP, WORD_FOOT = card_sky.hexrgb('#fdf8f0'), card_sky.hexrgb('#f2d3a6')   # the wordmark's fill, cap top to baseline
+LINE_DARKEN = 1.75                      # coverage exponent for the small line, to match a browser
+LINE_INK, LINE_SHADOW = card_sky.hexrgb('#efe7de'), card_sky.hexrgb('#140a08')
 METRICS = json.load(open(os.path.join(REPO, FONT_DIR, 'overpass-kern.json'), encoding='utf-8'))
 FONTS = {w: bpy.data.fonts.load(os.path.join(REPO, FONT_DIR, f'overpass-{w}.ttf')) for w in FONT_WEIGHTS}
 
@@ -556,19 +564,20 @@ def setting(body, weight, mat, px, track_em, upp):
     return o, adv
 
 
-# lay the card out in px, y down; the card camera is the mark's, scaled to the dome's size
-dome_h = OG_TYPE * MARK_H / 16
-upp = (y1 - y0) / dome_h
-dome_w = (x1 - x0) / upp
-gap = OG_TYPE * 10 / 16
-ink, title_ink = emission('ink', INK), emission('title', TITLE_INK)
-words = [setting(t, w, ink, OG_TYPE, TRACK, upp) for t, w in WORDMARK]
-title, _ = setting(TITLE[0], TITLE[1], title_ink, OG_TITLE, 0.0, upp)
-text_w = sum(adv for _, adv in words[:-1]) + extent(words[-1][0])[1] / upp   # to the last letter's ink
-lx = (OG_W - (dome_w + gap + text_w)) / 2                                     # the dome's left edge
-foot = OG_TOP + dome_h
-base = foot - OG_TYPE * 9 / 16                                                # the wordmark's baseline
-t0, t1 = extent(title)[0] / upp, extent(title)[1] / upp
+# lay the card out in px, y down
+cap = METRICS['cap_height'] / METRICS['units_per_em']
+mark_px = OG_WORD * cap + OG_ROWS + OG_LINE * cap           # the dome spans both lines
+pen0 = OG_MARGIN + mark_px + OG_MARK_GAP                     # where both lines start
+base_word = OG_MARGIN + OG_WORD * cap
+base_line = base_word + OG_ROWS + OG_LINE * cap
+upp = 0.01                                                   # world units per card px
+word_mat, line_mat = emission('og-word', (1, 0, 0)), emission('og-line', (0, 1, 0))   # one channel each
+words = [setting(t, w, word_mat, OG_WORD, TRACK, upp) for t, w in WORDMARK]
+word_adv = sum(adv for _, adv in words) - TRACK * OG_WORD   # the wordmark's advance, less its trailing tracking
+probe, adv0 = setting(TITLE[0], TITLE[1], line_mat, OG_LINE, 0.0, upp)
+bpy.data.objects.remove(probe)
+line_track = (word_adv - adv0) / (len(TITLE[0]) - 1) / OG_LINE           # em, so the two advances match
+line, _ = setting(TITLE[0], TITLE[1], line_mat, OG_LINE, line_track, upp)
 
 card = bpy.data.objects.new('card', bpy.data.cameras.new('card'))
 col.objects.link(card)
@@ -577,53 +586,86 @@ card.data.sensor_fit = 'VERTICAL'
 card.data.ortho_scale = OG_H * upp
 card.rotation_mode = 'QUATERNION'
 card.rotation_quaternion = cam.rotation_quaternion
-ox = x0 - (lx - OG_W / 2) * upp                 # the card's centre, in the camera's axes
-oy = y1 - (OG_H / 2 - OG_TOP) * upp
-card.location = right * ox + up * oy + view * 50
+card.location = view * 50
 
 
 def at(x, y):
-    """The point at card pixel (x, y) on a plane just in front of the dome."""
-    return right * (ox + (x - OG_W / 2) * upp) + up * (oy + (OG_H / 2 - y) * upp) + view * 5
+    """The point at card pixel (x, y), on the card camera's plane."""
+    return right * ((x - OG_W / 2) * upp) + up * ((OG_H / 2 - y) * upp) + view * 5
 
 
-pen = lx + dome_w + gap
+pen = pen0
 for o, adv in words:
-    o.location = at(pen, base)
+    o.location = at(pen, base_word)
     pen += adv
-title.location = at((OG_W - (t1 - t0)) / 2 - t0, foot + OG_GAP)
+line.location = at(pen0, base_line)
 
+# the type alone (the dome is composited from its own render), only round the lockup
 scene.camera = card
 r.resolution_x, r.resolution_y = OG_W * OG_SS, OG_H * OG_SS
-r.use_border, r.use_crop_to_border = True, False        # render only round the type
-r.border_min_x, r.border_max_x = min(lx, (OG_W - (t1 - t0)) / 2) / OG_W - 0.01, 1 - min(lx, (OG_W - (t1 - t0)) / 2) / OG_W + 0.01
-r.border_min_y, r.border_max_y = 1 - (foot + OG_GAP + 0.3 * OG_TITLE) / OG_H - 0.01, 1 - OG_TOP / OG_H + 0.01
-cy.use_denoising = False                                # the type's edges as rendered
-LOCKUP = render(MARK, 'card')
+r.use_border, r.use_crop_to_border = True, False
+r.border_min_x, r.border_max_x = (pen0 - 12) / OG_W, (pen0 + word_adv + 12) / OG_W
+r.border_min_y, r.border_max_y = 1 - (base_line + 12) / OG_H, 1 - (OG_MARGIN - 12) / OG_H
+cy.samples, cy.use_denoising = 64, False                     # flat emission: the type's edges as rendered
+TYPE = resize(render([], 'card'), OG_W, OG_H)
+word_cov, line_cov = np.clip(TYPE[..., 0], 0, 1), np.clip(TYPE[..., 1], 0, 1)
+# browsers darken small type a little (stem darkening); the line, at 20 px, gets the same
+line_cov = 1 - (1 - line_cov) ** LINE_DARKEN
 
-# the model as the hero shows it, afternoon, over the page colour; then the lockup over it
-img = bpy.data.images.load(os.path.join(REPO, 'static', '3d', 'hero-afternoon.webp'))
-px = np.empty(img.size[0] * img.size[1] * 4, np.float32)
-img.pixels.foreach_get(px)                             # sRGB, straight alpha, bottom row first
-hero = px.reshape(img.size[1], img.size[0], 4)[::-1].astype(np.float64)
-hero[..., :3] = np.where(hero[..., :3] <= 0.04045, hero[..., :3] / 12.92, ((hero[..., :3] + 0.055) / 1.055) ** 2.4)
-hero[..., :3] *= hero[..., 3:4]
-hh = round(OG_HERO_W * hero.shape[0] / hero.shape[1])
-hero = resize(hero, OG_HERO_W, hh)
-canvas = np.ones((OG_H, OG_W, 4))
-canvas[..., :3] = srgb(NIGHT)
-hx, hy = (OG_W - OG_HERO_W) // 2, OG_H + OG_HERO_DROP - hh
-src = hero[max(0, -hy):OG_H - hy, max(0, -hx):OG_W - hx]
-dst = canvas[max(0, hy):max(0, hy) + src.shape[0], max(0, hx):max(0, hx) + src.shape[1]]
-dst[...] = src + dst * (1 - src[..., 3:4])
-lock = resize(LOCKUP, OG_W, OG_H)
-canvas = lock + canvas * (1 - lock[..., 3:4])
+
+def load_srgb(rel):
+    """An image from the repo as sRGB, 0..1, top row first."""
+    img = bpy.data.images.load(os.path.join(REPO, rel))
+    px = np.empty(img.size[0] * img.size[1] * 4, np.float32)
+    img.pixels.foreach_get(px)
+    return px.reshape(img.size[1], img.size[0], 4)[::-1, :, :3].astype(np.float64)
+
+
+def over(dst, x, y, rgb, alpha):
+    """rgb with alpha over dst at (x, y), cropped to dst."""
+    h, w = alpha.shape
+    x0, y0, x1, y1 = max(0, x), max(0, y), min(dst.shape[1], x + w), min(dst.shape[0], y + h)
+    a = alpha[y0 - y:y1 - y, x0 - x:x1 - x, None]
+    dst[y0:y1, x0:x1] += (rgb[y0 - y:y1 - y, x0 - x:x1 - x] - dst[y0:y1, x0:x1]) * a
+
+
+# the sky, the clouds and the stars, which keep clear of the lockup
+lab = card_sky.clouds(card_sky.sky(OG_W, OG_H, HORIZON, SUN_X), HORIZON, SUN_X)
+canvas = card_sky.from_oklab(lab)
+card_sky.draw_stars(canvas, card_sky.stars(lab, HORIZON, (OG_MARGIN - 24, OG_MARGIN - 24, pen0 + word_adv + 40, base_line + 35)))
+
+# the summit: the dusk render, cut out along the afternoon render's outline (the brightest, so
+# its shadows stay solid), its foot easing into the dark
+hw, hh = round(2880 * HERO_SCALE), round(1280 * HERO_SCALE)
+hero = resize(load_srgb('static/3d/hero-dusk.webp'), hw, hh)
+alpha = resize(card_sky.land_alpha(load_srgb('static/3d/hero-afternoon.webp'))[..., None], hw, hh)[..., 0]
+alpha *= np.interp(np.arange(hh) / hh, [0, 0.62, 0.78, 0.94, 1], [1, 1, 0.55, 0, 0])[:, None]
+over(canvas, HERO_X, HERO_Y, hero, np.clip(alpha, 0, 1))
+fade = np.interp(np.arange(OG_H), [0, OG_H * 0.74, OG_H], [0, 0, 0.82])[:, None, None]
+canvas += (card_sky.hexrgb(NIGHT) - canvas) * fade
+
+# the lockup: the dome, the wordmark (a warm white, lighter at the top), the line with a soft shadow
+mh = round(mark_px)
+mw = round(mh * BIG.shape[1] / BIG.shape[0])
+dome = to_png(resize(BIG, mw, mh)) / 255.0
+over(canvas, OG_MARGIN, OG_MARGIN, dome[..., :3], dome[..., 3])
+k = np.clip((np.arange(OG_H) - (OG_MARGIN + 0.3 * OG_WORD * cap)) / (0.7 * OG_WORD * cap), 0, 1)[:, None, None]
+fill = (WORD_TOP + (WORD_FOOT - WORD_TOP) * k) * np.ones((1, OG_W, 1))
+canvas += (fill - canvas) * word_cov[..., None]
+shadow = card_sky.blur(np.roll(line_cov, 1, axis=0), 8.0) * 0.9
+canvas += (LINE_SHADOW - canvas) * shadow[..., None]
+canvas += (LINE_INK - canvas) * line_cov[..., None]
+
+# dithered to 8 bits, so the long gradients keep no bands, and saved as JPEG
+noise = np.random.default_rng(9)
+rgb8 = np.clip(np.round(canvas * 255 + noise.random(canvas.shape) - noise.random(canvas.shape)), 0, 255)
+rgba = np.concatenate([rgb8, np.full((OG_H, OG_W, 1), 255.0)], axis=2)
 og = bpy.data.images.new('og', OG_W, OG_H, alpha=False, float_buffer=False)
-og.pixels.foreach_set((to_png(canvas)[::-1].astype(np.float32) / 255).ravel())
+og.pixels.foreach_set((rgba[::-1].astype(np.float32) / 255).ravel())
 og.file_format = 'JPEG'
 path = os.path.join(ROOT, 'static', 'brand', 'og.jpg')
-og.save(filepath=path, quality=82)
-print(f'static/brand/og.jpg: {os.path.getsize(path)} bytes')
+og.save(filepath=path, quality=90)
+print(f'static/brand/og.jpg: {os.path.getsize(path)} bytes, line tracking {line_track:.4f} em')
 
 # the EXR renders and intermediate PNGs (about 10 MB) are not kept
 shutil.rmtree(WORK, ignore_errors=True)
