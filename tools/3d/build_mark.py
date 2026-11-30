@@ -488,7 +488,8 @@ TRACK = 0.14                            # letter-spacing of the wordmark, em
 HORIZON, SUN_X = 336.0, 1300.0          # the horizon's row; the sun, just set beyond the right edge
 HERO_SCALE, HERO_X, HERO_Y = 0.55, -110, 150    # the dusk render's size and place on the card
 BANNER_W, BANNER_H, BANNER_HORIZON = 1600, 400, 275   # the README's banner, and its horizon's row
-BANNER_HERO = (0.33, 712, 10)                   # the render's size and place on the banner
+BANNER_HERO = (0.46, 603, -54)                  # the render's size and place: past the right and bottom edges
+BANNER_FADE = (620, 790)                        # the columns over which its left end dissolves
 BANNER_LOCK_X = 88                              # the lockup's left edge on the banner
 WORD_TOP, WORD_FOOT = card_sky.hexrgb('#fdf8f0'), card_sky.hexrgb('#f2d3a6')   # the wordmark's fill, cap top to baseline
 LINE_DARKEN = 1.75                      # coverage exponent for the small line, to match a browser
@@ -654,17 +655,40 @@ HERO = load_srgb('static/3d/hero-dusk.webp')
 HERO_ALPHA = card_sky.land_alpha(load_srgb('static/3d/hero-afternoon.webp'))
 
 
-def compose(w, h, horizon, sun_x, hero_scale, hero_x, hero_y, lock_x, lock_y):
-    """The sky, the clouds and the stars (clear of the lockup), the summit with its foot easing
-    into the dark, then the lockup with its top left at (lock_x, lock_y). sRGB, 0..1."""
+def smooth(t):
+    t = np.clip(t, 0, 1)
+    return t * t * (3 - 2 * t)
+
+
+def crop(img, x, y, w, h):
+    """The w x h window of img at (x, y), zero outside img."""
+    out = np.zeros((h, w) + img.shape[2:])
+    x0, y0, x1, y1 = max(0, x), max(0, y), min(img.shape[1], x + w), min(img.shape[0], y + h)
+    out[y0 - y:y1 - y, x0 - x:x1 - x] = img[y0:y1, x0:x1]
+    return out
+
+
+def compose(w, h, horizon, sun_x, hero_scale, hero_x, hero_y, lock_x, lock_y, foot=True, fade=None):
+    """The sky, the clouds and the stars (clear of the lockup), the summit, then the lockup with
+    its top left at (lock_x, lock_y). sRGB, 0..1. With foot, the summit's foot eases into the
+    dark; with fade (x0, x1), its left end dissolves between those columns into mist the colour
+    of what lies behind it (the scene, blurred so it carries no horizon line)."""
     lab = card_sky.clouds(card_sky.sky(w, h, horizon, sun_x), horizon, sun_x)
     canvas = card_sky.from_oklab(lab)
     clear = (lock_x - 24, lock_y - 24, lock_x + LOCK_W + 40, lock_y + LOCK_H + 35)
     card_sky.draw_stars(canvas, card_sky.stars(lab, horizon, clear, n=round(300 * w * h / (OG_W * OG_H))))
     hw, hh = round(HERO.shape[1] * hero_scale), round(HERO.shape[0] * hero_scale)
+    hero = resize(HERO, hw, hh)
     alpha = resize(HERO_ALPHA[..., None], hw, hh)[..., 0]
-    alpha *= np.interp(np.arange(hh) / hh, [0, 0.62, 0.78, 0.94, 1], [1, 1, 0.55, 0, 0])[:, None]
-    over(canvas, hero_x, hero_y, resize(HERO, hw, hh), np.clip(alpha, 0, 1))
+    if foot:
+        alpha *= np.interp(np.arange(hh) / hh, [0, 0.62, 0.78, 0.94, 1], [1, 1, 0.55, 0, 0])[:, None]
+    if fade:
+        xs = hero_x + np.arange(hw)
+        alpha *= smooth((xs - fade[0]) / (fade[1] - fade[0]))[None, :]
+        tint = 0.88 * (1 - smooth((xs - fade[0]) / (fade[1] + 90 - fade[0])))
+        mist = crop(card_sky.blur(canvas, 22.0), hero_x, hero_y, hw, hh)
+        hero += (mist - hero) * tint[None, :, None]
+    over(canvas, hero_x, hero_y, hero, np.clip(alpha, 0, 1))
     canvas += (card_sky.hexrgb(NIGHT) - canvas) * np.interp(np.arange(h), [0, h * 0.74, h], [0, 0, 0.82])[:, None, None]
     over(canvas, lock_x, lock_y, DOME[..., :3], DOME[..., 3])
     tx, ty = lock_x - OG_MARGIN + px0, lock_y - OG_MARGIN + py0
@@ -691,10 +715,10 @@ def save_jpeg(canvas, rel, quality):
 save_jpeg(compose(OG_W, OG_H, HORIZON, SUN_X, HERO_SCALE, HERO_X, HERO_Y, OG_MARGIN, OG_MARGIN), 'static/brand/og.jpg', 90)
 print(f'line tracking {line_track:.4f} em')
 
-# the README's banner: the same scene wide and short, the summit on the right, the lockup on the
-# left in the middle of the height
+# the README's banner: the same scene wide and short, the lockup on the left in the middle of the
+# height, the summit coming in from the right and bottom edges and fading into mist toward it
 save_jpeg(compose(BANNER_W, BANNER_H, BANNER_HORIZON, BANNER_W + 100.0, BANNER_HERO[0], BANNER_HERO[1], BANNER_HERO[2],
-                  BANNER_LOCK_X, round((BANNER_H - LOCK_H) / 2)), '.github/banner.jpg', 88)
+                  BANNER_LOCK_X, round((BANNER_H - LOCK_H) / 2), foot=False, fade=BANNER_FADE), '.github/banner.jpg', 88)
 
 # the EXR renders and intermediate PNGs (about 10 MB) are not kept
 shutil.rmtree(WORK, ignore_errors=True)
