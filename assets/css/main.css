@@ -72,7 +72,7 @@
   --font: "Overpass", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --fs-xs: 12px;             /* chips, keys, timeline ends */
   --fs-sm: 13px;             /* meta, notes, controls, labels on the model, footer */
-  --fs-md: 14px;             /* names, nav, crumbs, captions, facts */
+  --fs-md: 14px;             /* names, nav, captions, facts */
   --fs-lg: 16px;             /* body, band titles, field notes, prose */
   --fs-xl: 20px;             /* section heads */
   --fs-display: clamp(28px, 1.2rem + 2.2vw, 48px);   /* every H1 */
@@ -252,6 +252,28 @@ button {
   top: 8px;
 }
 
+/* Links in running text: the prose pages, the credits, the camera page's side links. A faint
+   underline that lights up on hover */
+.prose a,
+.side-links a,
+.site-footer a,
+.summit-credit a {
+  color: var(--text-2);
+  text-decoration: underline;
+  text-decoration-color: var(--line);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+  transition: color 120ms ease-out, text-decoration-color 120ms ease-out;
+}
+
+.prose a:hover,
+.side-links a:hover,
+.site-footer a:hover,
+.summit-credit a:hover {
+  color: var(--text);
+  text-decoration-color: currentColor;
+}
+
 /* Metadata: a quiet label and a brighter value, told apart by tone only */
 .meta-label {
   color: var(--text-3);
@@ -261,14 +283,15 @@ button {
   color: var(--text-2);
 }
 
-.status-item {
-  white-space: nowrap;
-}
-
-/* The one control. Brighten, Red light, Keyboard, Close. Every .tool is a <button>, which
-   centres its content; see "Boxed text" below for the vertical centring. */
+/* Controls. There is one: .tool, a bordered box around a short label or an icon, on buttons and
+   links alike (Brighten, the viewer's modes, Previous and Next, Close, Red light, Keyboard). .tool-group joins several into one box with dividers; .is-icon makes a square
+   for an icon; .is-quiet drops the border until hover (the masthead, the panel's close). */
 .tool {
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s-2);
+  min-width: 0;
   height: var(--control-h);
   padding: 0 var(--s-3);
   background: transparent;
@@ -296,31 +319,77 @@ button {
   cursor: not-allowed;
 }
 
+.tool:focus-visible {
+  outline-offset: 2px;
+}
+
+.tool.is-icon {
+  width: var(--control-h);
+  padding: 0;
+}
+
+.tool.is-icon svg {
+  width: 20px;
+  height: 20px;
+}
+
+.tool.is-quiet:not(:hover) {
+  border-color: transparent;
+}
+
+.tool-group {
+  display: inline-flex;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.tool-group > .tool {
+  height: calc(var(--control-h) - 2px);
+  padding: 0 14px;
+  border: 0;
+  border-radius: 0;
+}
+
+.tool-group > .tool + .tool {
+  border-left: 1px solid var(--line);
+}
+
+.tool-group > .tool:not([aria-checked="true"]):not(:disabled):hover {
+  background: var(--raised);
+}
+
+.tool-group > .tool:focus-visible {
+  outline-offset: -2px;
+}
+
 /* The one "on" style: Brighten, Red light and the selected mode. The 2px sodium bar replaces
    the bottom edge rather than sitting above it. */
 .tool[aria-pressed="true"],
-.segmented button[aria-checked="true"] {
+.tool[aria-checked="true"] {
   background: var(--raised-2);
   color: var(--text);
-}
-
-.tool[aria-pressed="true"] {
   border-bottom-color: var(--sodium);
   box-shadow: inset 0 -1px 0 var(--sodium);
 }
 
-.segmented button[aria-checked="true"] {
+.tool-group > .tool[aria-checked="true"] {
   box-shadow: 0 1px 0 var(--sodium), inset 0 -1px 0 var(--sodium);
 }
 
 /* Boxed text. Overpass's ascender (0.88 em) is far taller than its descender (0.38 em), so text
    centred by its line box sits about 2px high in a box. One-line text in a box is centred on its
    capitals: buttons trim their text to the cap height (the browser centres a button's content);
-   kbd and the A/B chips, which are not buttons, move theirs down. */
-.tool,
-.segmented button,
+   kbd and the A/B chips, which are not buttons, move theirs down. Links trim their words. */
 .facility-label {
   text-box: trim-both cap alphabetic;
+}
+
+/* Controls centre their text by padding instead: line-height 1 puts Overpass's capitals 0.1 em
+   above the middle of the line box, so 0.2 em on top brings them to the middle. The same in
+   every browser, where text-box trimming in a flex box is not (Firefox sets it 1.5 px high). */
+.tool:not(.is-icon) {
+  padding-top: 0.2em;
 }
 
 /* Skyline: the real horizon from the summit. One shape at every width (skyline.html): its
@@ -430,17 +499,26 @@ button {
   line-height: var(--lh-meta);
 }
 
-/* Narrow screens: the readouts drop to their own line under the wordmark, left-aligned */
+/* Narrow screens: the readouts drop to their own line under the wordmark, left-aligned, with
+   the icons at its end */
 @media (max-width: 800px) {
   .masthead-row {
     flex-wrap: wrap;
     column-gap: var(--s-4);
   }
 
+  .site-nav {
+    margin-left: auto;
+  }
+
   .masthead-status {
     order: 3;
-    flex-basis: 100%;
+    flex: 1 0 calc(100% - 2 * var(--control-h) - var(--s-4) - 2px);
     justify-content: flex-start;
+  }
+
+  .masthead-tools {
+    order: 4;
   }
 
   .readout {
@@ -469,6 +547,25 @@ button {
 .site-nav a[aria-current] {
   color: var(--text);
   text-decoration-color: var(--sodium);
+}
+
+/* Red light and Keyboard, as icons after the nav; quiet, so the nav stays the row's words */
+.masthead-tools {
+  display: flex;
+  align-self: center;
+  gap: 2px;
+  margin-right: calc((var(--control-h) - 20px) / -2);   /* the icon, not its box, ends on the column's edge */
+}
+
+/* Close to the nav: the row's wide gap is for the readouts */
+@media (min-width: 801px) {
+  .masthead-tools {
+    margin-left: calc(var(--s-4) - var(--s-7));
+  }
+}
+
+.masthead-tools .tool {
+  color: var(--text-2);
 }
 
 /* 44px touch targets for the name and the nav, with no visible change */
@@ -590,8 +687,8 @@ button {
   color: var(--text-2);
 }
 
-/* A uniform grid: every card has the same frame and caption height */
-/* Every card in a grid has the same height, set by the longest name */
+/* One grid for every shelf, live or not: every card on the page has the same width, frame and
+   caption height (two lines for the name, one for the note), so cards never change size */
 .wall {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr));
@@ -632,11 +729,6 @@ button {
   border-color: var(--text-3);
 }
 
-/* Most cards have no note; they keep no empty line for one */
-.tile-note:empty {
-  display: none;
-}
-
 .tile-frame {
   position: relative;
   display: block;
@@ -665,7 +757,12 @@ html.red .tile-frame {
   object-fit: contain;
 }
 
-/* Names take a second line rather than losing the part that tells them apart */
+/* Names take a second line rather than losing the part that tells them apart; on a card the
+   second line is always kept, so one-line names leave cards the same height */
+.tile .tile-name {
+  min-height: calc(2 * var(--lh-tight) * 1em);
+}
+
 .tile-name,
 .row-name {
   display: -webkit-box;
@@ -694,7 +791,9 @@ html.red .tile-frame {
   text-overflow: ellipsis;
 }
 
-.tile:hover .tile-name {
+.tile:hover .tile-name,
+.panel-list a:hover .row-name,
+.panel-list a:focus-visible .row-name {
   text-decoration: underline;
   text-decoration-thickness: 1px;
   text-underline-offset: 3px;
@@ -710,24 +809,16 @@ html.red .tile-frame {
   color: var(--text-2);
 }
 
-/* Not updating shelf. Its 16px column gap matches the wall's */
-.wall-small {
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 160px), 1fr));
-  gap: var(--s-4);
-}
-
+/* Not updating shelf: the same cards, their last images greyed out */
 .wall-small .tile-frame img {
   filter: grayscale(1);
   opacity: 0.7;
 }
 
-.wall-small .tile-name {
-  font-size: var(--fs-sm);
-}
-
 /* Summit hero: the Blender model with observatory labels placed by summit.js, and the H1
-   under it as its title. The render's top fifth is empty sky (hero.sky_top_pct), so the hero
-   moves up by that band, behind the masthead, which leaves the summit ridge 40px under the
+   under it as its title. The land fills the frame, but behind the summit it dissolves, so the
+   render's top fifth is all but empty sky (hero.sky_top_pct) and the hero moves up by that band,
+   behind the masthead, which leaves the summit ridge 40px under the
    horizon line (summit.js keeps the labels below the masthead). The title sits just under the
    land's fading foot. The stage is 2.25:1, at least 760 px and at most the page wide. */
 .summit-hero {
@@ -940,24 +1031,6 @@ html.red .tile-frame {
   gap: var(--s-3);
 }
 
-.panel-close {
-  display: inline-grid;
-  place-items: center;
-  width: var(--control-h);
-  height: var(--control-h);
-  padding: 0;
-  background: none;
-  border: 0;
-  margin-right: calc((var(--control-h) - 0.45em) / -2);   /* the x glyph (0.45em), not its target, ends on the padding edge */
-  color: var(--text-2);
-  font-size: var(--fs-xl);
-  line-height: 1;
-}
-
-.panel-close:hover {
-  color: var(--text);
-}
-
 .panel-list {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 190px), 1fr));
@@ -993,14 +1066,6 @@ html.red .tile-frame {
   opacity: 0.7;
 }
 
-/* The same hover as the cards on the wall */
-.panel-list a:hover .row-name,
-.panel-list a:focus-visible .row-name {
-  text-decoration: underline;
-  text-decoration-thickness: 1px;
-  text-underline-offset: 3px;
-}
-
 .panel-list a:focus-visible {
   outline: none;
 }
@@ -1010,76 +1075,59 @@ html.red .tile-frame {
   outline-offset: 2px;
 }
 
-/* Camera page, and the 404's way back */
-/* Camera navigation, in the site's controls: All cameras is a .tool, and Previous and Next are
-   one segmented pair, like the viewer's modes. Their words are flex items trimmed to the cap
-   height, so they sit centred in the box like a button's. */
-.crumbs {
+/* Camera page head: the observatory over the camera's name, with the way back to the wall
+   before it; Previous and Next sit level with the name; the feed's status under it, a line
+   kept even when empty so the photo sits at the same height on every camera page */
+.camera-head {
+  display: grid;
+  grid-template-areas: "eyebrow eyebrow" "title pager" "status status";
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: var(--s-5);
+  margin-bottom: var(--s-5);
+}
+
+.eyebrow {
+  grid-area: eyebrow;
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  gap: var(--s-2) var(--s-4);
-}
-
-.crumbs + .prose {
-  margin-top: var(--s-5);
-}
-
-.crumb-back,
-.pager-link {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--s-2);
-  min-width: 0;
-  color: var(--text-2);
+  align-items: baseline;
+  gap: 0 var(--s-2);
+  margin-bottom: var(--s-2);
   font-size: var(--fs-sm);
-  font-weight: var(--fw-medium);
-  white-space: nowrap;
-  transition: color 120ms ease-out, border-color 120ms ease-out, background-color 120ms ease-out;
+  font-weight: var(--fw-bold);
+  letter-spacing: 0.08em;
+  line-height: var(--lh-meta);
+  text-transform: uppercase;
 }
 
-.crumb-back > span,
-.pager-link > span {
-  text-box: trim-both cap alphabetic;
+.eyebrow-link {
+  color: var(--text-3);
+  transition: color 120ms ease-out;
 }
 
-.crumb-back {
-  height: var(--control-h);
-  padding: 0 var(--s-3);
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-}
-
-.crumb-back:hover {
+.eyebrow-link:hover {
   color: var(--text);
-  border-color: var(--text-3);
+}
+
+.eyebrow-sep {
+  color: var(--quiet);
+}
+
+.eyebrow-facility {
+  color: var(--sodium);
+}
+
+.camera-title {
+  grid-area: title;
 }
 
 .pager {
-  display: inline-flex;
-  min-width: 0;
-  margin-left: auto;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
+  grid-area: pager;
 }
 
-.pager-link {
-  height: calc(var(--control-h) - 2px);
+.pager > .tool {
   max-width: 300px;
-  padding: 0 14px;
-}
-
-.pager-link + .pager-link {
-  border-left: 1px solid var(--line);
-}
-
-.pager-link:hover {
-  background: var(--raised);
-  color: var(--text);
-}
-
-.pager-link:focus-visible {
-  outline-offset: -2px;
 }
 
 /* Previous and Next are quiet labels before the camera's name (on phones, where the names are
@@ -1088,40 +1136,46 @@ html.red .tile-frame {
   color: var(--text-3);
 }
 
-.pager-link:hover .pager-label {
+.pager > .tool:hover .pager-label {
   color: var(--text-2);
 }
 
-/* A long name ends in an ellipsis. Its box is trimmed to the capitals, so padding (taken back
-   by the margin) keeps the descenders inside the clip. */
-.pager-name {
+/* Label and name are one line of text, so they share a baseline; a long name ends in an
+   ellipsis. The line is trimmed to the capitals, so padding (taken back by the margin) keeps
+   the descenders inside the clip. */
+.pager-text {
   overflow: hidden;
   margin-block: -0.4em;
   padding-block: 0.4em;
   text-overflow: ellipsis;
 }
 
-.camera-head {
-  margin: var(--s-5) 0;
+.pager-name {
+  padding-left: 0.25em;
+  color: var(--text-2);
 }
 
-/* Always one line tall, even when empty, so the photo sits at the same height on every
-   camera page */
-.camera-facing {
+.pager > .tool:hover .pager-name {
+  color: var(--text);
+}
+
+.camera-status {
+  grid-area: status;
   min-height: 1.5em;
   margin-top: var(--s-2);
-  color: var(--text-2);
-  font-size: var(--fs-lg);
+  font-size: var(--fs-md);
 }
 
-/* Narrow screens: the status goes on its own line, without the separator */
+/* Narrow screens: the name gets the full width, Previous and Next go under it */
 @media (max-width: 700px) {
-  .facing-sep {
-    display: none;
+  .camera-head {
+    grid-template-areas: "eyebrow" "title" "status" "pager";
+    grid-template-columns: minmax(0, 1fr);
   }
 
-  .facing-sep + .status-item {
-    display: block;
+  .pager {
+    justify-self: start;
+    margin-top: var(--s-2);
   }
 }
 
@@ -1152,40 +1206,6 @@ html.red .tile-frame {
 
 .toolbar-spacer {
   flex: 1;
-}
-
-.segmented {
-  display: inline-flex;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-}
-
-.segmented button {
-  height: calc(var(--control-h) - 2px);
-  padding: 0 14px;
-  background: none;
-  border: 0;
-  color: var(--text-2);
-  font-size: var(--fs-sm);
-  font-weight: var(--fw-medium);
-}
-
-.segmented button + button {
-  border-left: 1px solid var(--line);
-}
-
-.segmented button:not([aria-checked="true"]):not(:disabled):hover {
-  background: var(--raised);
-  color: var(--text);
-}
-
-.segmented button:focus-visible {
-  outline-offset: -2px;
-}
-
-.segmented button:disabled {
-  color: var(--quiet);
-  cursor: not-allowed;
 }
 
 .gain {
@@ -1371,15 +1391,32 @@ html.red .stage-images {
   left: 0;
 }
 
+/* The timeline is a panel, edged like the cards: room over the strip for the A and B letters,
+   the strip between a step back and a step on, and under it the first and last times with a
+   line on how to use it */
 .timeline {
+  --tl-top: 22px;
   position: relative;
-  margin-top: var(--s-5);
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: var(--s-2);
+  margin-top: var(--s-4);
+  padding: var(--tl-top) var(--s-2) var(--s-2);
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.timeline-track {
+  position: relative;
 }
 
 .timeline-sky {
   display: block;
   width: 100%;
   height: 40px;
+  border-radius: 2px;
   image-rendering: auto;
 }
 
@@ -1400,7 +1437,7 @@ html.red .locator-map img {
   filter: url("#red-light");
 }
 
-html.red .timeline::before {
+html.red .timeline-track::before {
   content: "";
   position: absolute;
   z-index: 1;
@@ -1417,11 +1454,79 @@ html.red .timeline-ticks {
   z-index: 2;
 }
 
-/* Inset so the A and B bars at either end stay inside the strip */
+/* Inset so the A and B bars at either end stay inside the strip. The whole strip is one target
+   (compare.js): press for the nearest snapshot, drag to scrub; vertical swipes still scroll */
 .timeline-ticks {
   position: absolute;
-  inset: 0 2px auto 2px;
+  top: 0;
+  right: 2px;
+  left: 2px;
   height: 40px;
+  cursor: grab;
+  touch-action: pan-y;
+}
+
+.timeline.is-scrubbing .timeline-ticks {
+  cursor: grabbing;
+}
+
+/* The playhead: a handle on the snapshot in view, so the strip reads as something to drag */
+.timeline-handle {
+  position: absolute;
+  z-index: 1;
+  top: 50%;
+  width: 12px;
+  height: 24px;
+  margin: -12px 0 0 -6px;
+  background: var(--sodium);
+  border-radius: 6px;
+  box-shadow: 0 0 0 2px var(--night), 0 1px 6px rgb(0 0 0 / 0.5);
+  pointer-events: none;
+}
+
+.timeline-handle::before {
+  content: "";
+  position: absolute;
+  inset: 7px 4px;
+  border-block: 1px solid color-mix(in srgb, var(--ink) 55%, transparent);
+}
+
+/* What the pointer would pick: its picture and time, above the panel */
+.timeline-readout {
+  position: absolute;
+  z-index: 3;
+  bottom: calc(100% + var(--tl-top) + 6px);
+  display: grid;
+  gap: 4px;
+  width: 168px;
+  padding: 4px;
+  background: var(--raised-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: 0 4px 16px rgb(0 0 0 / 0.5);
+  color: var(--text);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-medium);
+  line-height: 1;
+  text-align: center;
+  white-space: nowrap;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.timeline-readout img {
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  object-fit: contain;   /* whole, like the photo above: all-sky circles and odd frames too */
+  background: #000;
+}
+
+.timeline-readout span {
+  padding: 2px 0 3px;
+}
+
+.timeline-readout[hidden] {
+  display: none;
 }
 
 .tick {
@@ -1433,6 +1538,7 @@ html.red .timeline-ticks {
   margin-left: -12px;
   background: none;
   border: 0;
+  cursor: inherit;
 }
 
 .tick::before {
@@ -1445,6 +1551,7 @@ html.red .timeline-ticks {
   background: color-mix(in srgb, var(--text) 80%, transparent);
 }
 
+.tick.is-peek:not(.is-a):not(.is-b)::before,
 .tick:not(.is-a):not(.is-b):hover::before {
   top: 2px;
   bottom: 2px;
@@ -1516,11 +1623,39 @@ html.red .timeline-ticks {
 }
 
 .timeline-ends {
+  grid-column: 2;
   display: flex;
   justify-content: space-between;
+  gap: var(--s-3);
   margin-top: 6px;
   color: var(--text-3);
   font-size: var(--fs-xs);
+}
+
+.timeline-hint {
+  color: var(--quiet);
+  text-align: center;
+}
+
+.timeline-hint kbd {
+  height: 18px;
+  min-width: 0;
+  padding: 1px 4px 0;
+  line-height: 15px;
+  vertical-align: 0;
+}
+
+/* No keyboard to hold Shift on a touch screen; on a phone, no room for the hint at all */
+@media (hover: none) and (pointer: coarse) {
+  .hint-keys {
+    display: none;
+  }
+}
+
+@media (max-width: 600px) {
+  .timeline-hint {
+    display: none;
+  }
 }
 
 /* Camera page: side column */
@@ -1626,16 +1761,7 @@ html.red .timeline-ticks {
 }
 
 .side-links a {
-  color: var(--text-2);
   font-size: var(--fs-md);
-  text-decoration: underline;
-  text-decoration-color: var(--line);
-  text-underline-offset: 3px;
-}
-
-.side-links a:hover {
-  color: var(--text);
-  text-decoration-color: currentColor;
 }
 
 /* Prose pages. The measure applies to the text, not the H1 */
@@ -1674,18 +1800,9 @@ html.red .timeline-ticks {
 
 .prose a {
   color: var(--text);
-  text-decoration: underline;
-  text-decoration-color: var(--line);
-  text-decoration-thickness: 1px;
-  text-underline-offset: 3px;
 }
 
-.prose a:hover {
-  text-decoration-color: currentColor;
-}
-
-/* Footer: mirrors the masthead. Credits on the left, the two switches on the right, on the
-   credits' first baseline and the column's edge */
+/* Footer: the credits, under the skyline */
 .site-footer {
   padding: 0 var(--gutter) max(var(--s-6), var(--gutter));
   color: var(--text-3);
@@ -1697,13 +1814,12 @@ html.red .timeline-ticks {
 }
 
 .footer-row {
-  display: grid;
-  grid-template-columns: minmax(0, 92ch) auto;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: var(--s-4) var(--s-8);
   max-width: var(--column-max);
   margin-inline: auto;
+}
+
+.footer-credits {
+  max-width: 92ch;
 }
 
 .footer-credits p {
@@ -1714,31 +1830,6 @@ html.red .timeline-ticks {
   margin-top: var(--s-1);
 }
 
-.footer-controls {
-  display: flex;
-  gap: var(--s-2);
-}
-
-.site-footer a,
-.summit-credit a {
-  color: var(--text-2);
-  text-decoration: underline;
-  text-decoration-color: var(--line);
-  text-decoration-thickness: 1px;
-  text-underline-offset: 3px;
-}
-
-.site-footer a:hover,
-.summit-credit a:hover {
-  color: var(--text);
-  text-decoration-color: currentColor;
-}
-
-@media (max-width: 760px) {
-  .footer-row {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
 
 /* The dialog lists hardware keys only */
 @media (hover: none) and (pointer: coarse) {
@@ -1837,14 +1928,14 @@ kbd {
 
 /* Tablets: three columns of cards; phones: two */
 @media (min-width: 541px) and (max-width: 900px) {
-  .wall:not(.wall-small) {
+  .wall {
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: var(--s-3);
   }
 }
 
 @media (max-width: 540px) {
-  .wall:not(.wall-small) {
+  .wall {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: var(--s-3);
   }
@@ -1858,12 +1949,6 @@ kbd {
 
   .tile-note {
     font-size: var(--fs-xs);
-  }
-
-  /* The shelf takes the wall's two columns, even on 360px phones */
-  .wall-small {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    column-gap: var(--s-3);
   }
 }
 

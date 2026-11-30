@@ -8,6 +8,8 @@ Writes tools/3d/inputs/:
                            (NOAA 2017 Hawaiʻi Island survey, bare earth), exported by the 3DEP
                            ImageServer; used by build_summit.py
     summit_z15.png/.json   2.3 km square at ~4.5 m (AWS Terrain Tiles); used by skyline.py
+    mountain_z14.png/.json 17 km square at ~9 m (AWS Terrain Tiles); the flanks around the 1 m
+                           lidar in build_summit.py's hero
     region_z9.png/.json    Hawaiʻi Island to Molokaʻi at ~290 m per pixel (for the skyline)
 Sources are public domain (USGS 3DEP; AWS Terrain Tiles derived from it).
 The 1 m heightmap needs numpy; the others need only the standard library.
@@ -31,6 +33,7 @@ INPUTS = os.path.join(HERE, 'inputs')
 
 SUMMIT_CENTER = (19.8238, -155.4722)   # between Subaru and CFHT, as used by build_summit.py
 SUMMIT_HALF_M = 1150.0
+MOUNTAIN_HALF_M = 8500.0
 REGION = dict(lat=(18.85, 21.25), lon=(-157.35, -154.75))   # Hawaiʻi Island to Molokaʻi
 
 
@@ -115,6 +118,17 @@ def main():
                         dict(zoom=z, px0=px0, py0=py0, base_m=3800.0,
                              source='AWS Terrain Tiles (Terrarium), USGS 3DEP-derived'))
     print('summit', 2 * half, 'px', round(min(vals), 1), '-', round(max(vals), 1), 'm')
+
+    z = 14
+    cx, cy = dem.mercator_px(*SUMMIT_CENTER, z)
+    half = int(round(MOUNTAIN_HALF_M / dem.metres_per_px(SUMMIT_CENTER[0], z)))
+    px0, py0 = int(cx) - half, int(cy) - half
+    vals = window(z, px0, py0, 2 * half, 2 * half, cache)
+    dem.write_heightmap(os.path.join(INPUTS, 'mountain_z14.png'), os.path.join(INPUTS, 'mountain_z14.json'),
+                        2 * half, 2 * half, vals,
+                        dict(zoom=z, px0=px0, py0=py0, base_m=0.0,
+                             source='AWS Terrain Tiles (Terrarium), USGS 3DEP-derived'))
+    print('mountain', 2 * half, 'px', round(min(vals), 1), '-', round(max(vals), 1), 'm')
 
     z = 9
     x0, y0 = dem.mercator_px(REGION['lat'][1], REGION['lon'][0], z)
