@@ -1,0 +1,29 @@
+{
+    "v": 1,
+    "facilities": [
+        { "id": "keck1", "name": "W. M. Keck Observatory, Keck I", "short": "Keck I", "lat": 19.82601, "lon": -155.47471, "elevation_m": 4145, "aperture": "10 m", "operator": "W. M. Keck Observatory" },
+        { "id": "keck2", "name": "W. M. Keck Observatory, Keck II", "short": "Keck II", "lat": 19.82663, "lon": -155.47423, "elevation_m": 4145, "aperture": "10 m", "operator": "W. M. Keck Observatory" },
+        { "id": "subaru", "name": "Subaru Telescope", "short": "Subaru", "lat": 19.82563, "lon": -155.47598, "elevation_m": 4139, "aperture": "8.2 m", "operator": "National Astronomical Observatory of Japan" },
+        { "id": "irtf", "name": "NASA Infrared Telescope Facility", "short": "IRTF", "lat": 19.8263, "lon": -155.47196, "elevation_m": 4168, "aperture": "3.0 m", "operator": "University of Hawaiʻi for NASA" },
+        { "id": "cfht", "name": "Canada-France-Hawaii Telescope", "short": "CFHT", "lat": 19.82534, "lon": -155.46884, "elevation_m": 4204, "aperture": "3.6 m" },
+        { "id": "gemini-north", "name": "Gemini North", "short": "Gemini North", "lat": 19.8239, "lon": -155.469, "elevation_m": 4213, "aperture": "8.1 m", "operator": "International Gemini Observatory" },
+        { "id": "uh88", "name": "University of Hawaiʻi 2.2 m Telescope", "short": "UH 2.2 m", "lat": 19.82307, "lon": -155.46941, "elevation_m": 4205, "aperture": "2.2 m", "operator": "University of Hawaiʻi" },
+        { "id": "ukirt", "name": "United Kingdom Infrared Telescope", "short": "UKIRT", "lat": 19.8225, "lon": -155.47026, "elevation_m": 4194, "aperture": "3.8 m", "operator": "University of Hawaiʻi" },
+        { "id": "uh06", "name": "University of Hawaiʻi 0.6 m educational telescope", "short": "UH 0.6 m", "lat": 19.82167, "lon": -155.47096, "elevation_m": 4200, "aperture": "0.6 m", "operator": "University of Hawaiʻi" },
+        { "id": "jcmt", "name": "James Clerk Maxwell Telescope", "short": "JCMT", "lat": 19.82291, "lon": -155.47698, "elevation_m": 4092, "aperture": "15 m", "operator": "East Asian Observatory" },
+        { "id": "sma", "name": "Submillimeter Array", "short": "SMA", "lat": 19.8243, "lon": -155.4782, "elevation_m": 4080, "aperture": "8 × 6 m", "operator": "Smithsonian Astrophysical Observatory and Academia Sinica" },
+        { "id": "vlba", "name": "Very Long Baseline Array, Mauna Kea station", "short": "VLBA", "lat": 19.8014, "lon": -155.4555, "elevation_m": 3720, "aperture": "25 m", "operator": "National Radio Astronomy Observatory" },
+        { "id": "hale-pohaku", "name": "Hale Pōhaku mid-level facilities", "short": "Hale Pōhaku", "lat": 19.7606, "lon": -155.4565, "elevation_m": 2800 },
+        { "id": "noaa-mlo", "name": "NOAA Mauna Loa Observatory", "short": "Mauna Loa Observatory", "lat": 19.5362, "lon": -155.5763, "elevation_m": 3397, "operator": "NOAA Global Monitoring Laboratory" }
+    ],
+    "landmarks": [
+        { "id": "puu-wekiu", "name": "Puʻu Wēkiu", "lat": 19.8207, "lon": -155.4681, "elevation_m": 4207 },
+        { "id": "mauna-loa", "name": "Mauna Loa", "lat": 19.4721, "lon": -155.5922, "elevation_m": 4169 },
+        { "id": "hilo", "name": "Hilo", "lat": 19.7297, "lon": -155.09, "elevation_m": 10 },
+        { "id": "kona", "name": "Kailua-Kona", "lat": 19.64, "lon": -155.9969, "elevation_m": 5 },
+        { "id": "hualalai", "name": "Hualālai", "lat": 19.692, "lon": -155.865, "elevation_m": 2521 },
+        { "id": "waimea", "name": "Waimea", "lat": 20.0234, "lon": -155.6719, "elevation_m": 815 },
+        { "id": "kohala", "name": "Kohala", "lat": 20.086, "lon": -155.717, "elevation_m": 1670 },
+        { "id": "haleakala", "name": "Haleakalā", "lat": 20.7097, "lon": -156.2533, "elevation_m": 3055 }
+    ]
+}

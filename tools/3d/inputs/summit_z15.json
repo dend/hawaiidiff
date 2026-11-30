@@ -1,0 +1,10 @@
+{
+ "zoom": 15,
+ "px0": 571283,
+ "py0": 3722618,
+ "base_m": 3800.0,
+ "source": "AWS Terrain Tiles (Terrarium), USGS 3DEP-derived",
+ "w": 512,
+ "h": 512,
+ "scale_m": 0.1
+}

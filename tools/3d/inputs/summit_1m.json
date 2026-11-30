@@ -1,0 +1,13 @@
+{
+ "kind": "lonlat",
+ "lon0": -155.485,
+ "lat0": 19.836170583914804,
+ "dlon": 9.54829232464578e-06,
+ "dlat": 9.54829232464578e-06,
+ "w": 2723,
+ "h": 2654,
+ "base_m": 3800.0,
+ "scale_m": 0.02,
+ "note": "lon0/lat0 are the top-left corner; rows run south",
+ "source": "USGS 3DEP 1 m DEM, HI_Hawaii_Island_Lidar_NOAA_2017, via the 3DEPElevation ImageServer"
+}
