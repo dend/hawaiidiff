@@ -4,7 +4,8 @@ name: Deploy to Cloudflare Pages
 #
 # Production deploys on pushes to main, and after every successful snapshot run: the snapshot
 # bot merges with GITHUB_TOKEN, and pushes made with that token start no workflows, so this
-# follows the run instead. Pull requests from this repository get preview deployments.
+# follows the run instead. Pull requests from this repository get preview deployments, except
+# the snapshot bot's own, which change only images and sky state and are merged within seconds.
 #
 # Needs two repository secrets: CLOUDFLARE_API_TOKEN (Account > Cloudflare Pages > Edit) and
 # CLOUDFLARE_ACCOUNT_ID. Without them the site is still built, as a check, and nothing is
@@ -15,6 +16,10 @@ on:
   push:
     branches: [main]
   pull_request:
+    paths-ignore:
+      - 'archive/**'
+      - 'static/images/**'
+      - 'data/sky.json'
   workflow_run:
     workflows: [Fetch Camera Snapshots]
     types: [completed]
