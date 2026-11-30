@@ -1,0 +1,143 @@
+{{- /*
+  Snapshot index, built once per site build (call it with partialCached).
+
+  Snapshot filenames are America/Los_Angeles wall-clock times (YYYY_MM_DD_HH_MM.webp,
+  see collector/fetch-snapshots.sh), so they are parsed in that zone here instead of in
+  the browser. Hawaii has no daylight saving time, so HST is a fixed UTC-10 offset.
+  Sky state per frame comes from data/sky.json (tools/sky_state.py) when present.
+
+  A collection run is a timestamp shared by the frames fetched together. A camera is frozen
+  when its newest frames are byte-identical (normal for a while on cameras that update less
+  often than the runs). A camera is not updating (quiet) when it missed at least three runs and
+  its latest frame is more than a day older than the last run, or when it has been frozen for
+  more than a day. One failed fetch is not enough.
+
+  Returns a dict:
+    cameras   sending cameras in wall order (band, then clockwise by bearing), then the
+              quiet ones. Each entry: camera, frames (newest first), latest, quiet, missed,
+              frozen_since, band, and for quiet cameras quiet_since (the frame since which
+              nothing new arrived) and quiet_same (true when the camera repeats one image).
+    bands     band ids in order, with titles.
+    lastRun   a frame from the newest run: unix, iso, full, short, sun, sun_az, moon, illum.
+
+  Dates are written the North American way: "October 21, 2026", "5:45 PM HST".
+*/ -}}
+{{- $hst := time.ParseDuration "-10h" -}}
+{{- $skyRuns := dict -}}
+{{- with site.Data.sky -}}{{- with .runs -}}{{- $skyRuns = . -}}{{- end -}}{{- end -}}
+{{- $bandOrder := slice "observatories" "landscape" "sky" -}}
+
+{{- $entries := slice -}}
+{{- $runs := slice -}}
+{{- $runSky := dict -}}
+
+{{- range site.Data.cameras.cameras -}}
+  {{- $cam := . -}}
+  {{- $id := .id -}}
+  {{- $dir := printf "static/images/%s" $id -}}
+  {{- $frames := slice -}}
+  {{- if os.FileExists $dir -}}
+    {{- range sort (os.ReadDir $dir) "Name" "desc" -}}
+      {{- $name := .Name -}}
+      {{- $stem := strings.TrimSuffix ".webp" $name -}}
+      {{- $parts := split $stem "_" -}}
+      {{- if and (not .IsDir) (strings.HasSuffix $name ".webp") (eq (len $parts) 5) -}}
+        {{- with resources.Get (printf "images/%s/%s" $id $name) -}}
+          {{- $t := time.AsTime (printf "%s-%s-%sT%s:%s:00" (index $parts 0) (index $parts 1) (index $parts 2) (index $parts 3) (index $parts 4)) "America/Los_Angeles" -}}
+          {{- $h := $t.UTC.Add $hst -}}
+          {{- $thumb := .Fit "480x480 webp q65" -}}
+          {{- $display := .RelPermalink -}}
+          {{- if or (gt .Width 1280) (gt .Height 1280) -}}{{- $display = (.Fit "1280x1280 webp q75").RelPermalink -}}{{- end -}}
+          {{- $frame := dict
+            "stem" $stem
+            "src" .RelPermalink
+            "display" $display
+            "thumb" $thumb.RelPermalink
+            "tw" $thumb.Width
+            "th" $thumb.Height
+            "w" .Width
+            "h" .Height
+            "ar" (div (float .Width) .Height)
+            "color" (index $thumb.Colors 0)
+            "md5" (.Content | md5)
+            "iso" ($t.Format "2006-01-02T15:04:05Z07:00")
+            "unix" $t.Unix
+            "full" (printf "%s HST" ($h.Format "January 2, 2006, 3:04 PM"))
+            "short" ($h.Format "January 2, 3:04 PM")
+            "day" ($h.Format "January 2")
+            "date" ($h.Format "January 2, 2006")
+            "clock" ($h.Format "3:04 PM")
+          -}}
+          {{- with index $skyRuns $stem -}}
+            {{- $frame = merge $frame (dict "sun" (index .sun 0) "sun_az" (index .sun 1) "moon" (index .moon 0) "illum" .illum "waxing" .waxing "phase" .phase) -}}
+            {{- $runSky = merge $runSky (dict (string $t.Unix) .phase) -}}
+          {{- end -}}
+          {{- $frames = $frames | append $frame -}}
+          {{- $runs = $runs | append $t.Unix -}}
+        {{- end -}}
+      {{- end -}}
+    {{- end -}}
+  {{- end -}}
+
+  {{- $latest := false -}}
+  {{- $frozen_since := false -}}
+  {{- with $frames -}}
+    {{- $latest = index . 0 -}}
+    {{- $same := true -}}
+    {{- range after 1 . -}}
+      {{- if and $same (eq .md5 $latest.md5) -}}{{- $frozen_since = . -}}{{- else -}}{{- $same = false -}}{{- end -}}
+    {{- end -}}
+  {{- end -}}
+
+  {{- $band := $cam.group | default (cond (eq $cam.kind "allsky") "sky" "observatories") -}}
+  {{- $bandIndex := 0 -}}
+  {{- range $i, $b := $bandOrder -}}{{- if eq $b $band -}}{{- $bandIndex = $i -}}{{- end -}}{{- end -}}
+  {{- $bearing := 999.0 -}}
+  {{- if isset $cam "bearing_deg" -}}{{- $bearing = float $cam.bearing_deg -}}{{- end -}}
+  {{- $sortkey := printf "%d-%07.2f-%s" $bandIndex $bearing $id -}}
+  {{- $entries = $entries | append (dict "camera" $cam "frames" $frames "latest" $latest "frozen_since" $frozen_since "band" $band "sortkey" $sortkey) -}}
+{{- end -}}
+
+{{- $runs = sort (uniq $runs) "value" "desc" -}}
+{{- $lastRunUnix := 0 -}}
+{{- with $runs -}}{{- $lastRunUnix = index . 0 -}}{{- end -}}
+
+{{- $lastRun := false -}}
+{{- range $entries -}}
+  {{- range .frames -}}
+    {{- if and (eq .unix $lastRunUnix) (not $lastRun) -}}{{- $lastRun = . -}}{{- end -}}
+  {{- end -}}
+{{- end -}}
+
+{{- $sending := slice -}}
+{{- $quiet := slice -}}
+{{- range sort $entries "sortkey" -}}
+  {{- $missed := 0 -}}
+  {{- $latestUnix := 0 -}}
+  {{- with .latest -}}{{- $latestUnix = .unix -}}{{- end -}}
+  {{- range $runs -}}{{- if gt . $latestUnix -}}{{- $missed = add $missed 1 -}}{{- end -}}{{- end -}}
+  {{- $frozenLong := and .frozen_since (ge (sub $lastRunUnix .frozen_since.unix) 86400) -}}
+  {{- $isQuiet := or (not .latest) (and (ge $missed 3) (ge (sub $lastRunUnix $latestUnix) 86400)) $frozenLong -}}
+  {{- $quietSince := false -}}
+  {{- if $isQuiet -}}{{- $quietSince = cond (not (not $frozenLong)) .frozen_since .latest -}}{{- end -}}
+
+
+  {{- $e := merge . (dict "quiet" $isQuiet "missed" $missed "quiet_since" $quietSince "quiet_same" (and $isQuiet (not (not $frozenLong)))) -}}
+  {{- if $isQuiet -}}
+    {{- $quiet = $quiet | append $e -}}
+  {{- else -}}
+    {{- $sending = $sending | append $e -}}
+  {{- end -}}
+{{- end -}}
+
+{{- $cameras := $sending -}}
+{{- range $quiet -}}{{- $cameras = $cameras | append . -}}{{- end -}}
+
+{{- return dict
+  "cameras" $cameras
+  "bands" (slice
+    (dict "id" "observatories" "title" "Observatories")
+    (dict "id" "landscape" "title" "Landscape")
+    (dict "id" "sky" "title" "Sky"))
+  "lastRun" $lastRun
+-}}

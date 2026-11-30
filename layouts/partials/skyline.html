@@ -1,0 +1,28 @@
+{{- /*
+  The real 360° skyline seen from Puʻu Wēkiu (data/skyline.json), north at the left edge, then
+  east, south and west. One shape at every width: the viewBox is 360 x 100 and CSS sets the
+  height from the width (--sky-h), so the vertical exaggeration stays the same. The flat sea
+  horizon lies on the bottom edge. Context: dict "class", and "ground" (true: the land under the
+  line is filled with the page colour, so the masthead's sky shows only above the horizon; the
+  fill runs a little past the bottom so no row of sky shows under the mountains).
+*/ -}}
+{{- $class := .class | default "skyline" -}}
+{{- with site.Data.skyline -}}
+  {{- $alts := .alt -}}
+  {{- $n := len $alts -}}
+  {{- $step := .step | default 0.5 -}}
+  {{- $max := float (index $alts 0) -}}
+  {{- $min := $max -}}
+  {{- range $alts -}}{{- if gt . $max -}}{{- $max = float . -}}{{- end -}}{{- if lt . $min -}}{{- $min = float . -}}{{- end -}}{{- end -}}
+  {{- $span := sub $max $min -}}
+  {{- if le $span 0.0 -}}{{- $span = 1.0 -}}{{- end -}}
+  {{- $pts := slice -}}
+  {{- range $j := seq 0 $n -}}
+    {{- $a := index $alts (mod $j $n) -}}
+    {{- $pts = $pts | append (printf "%.1f,%.2f" (mul (float $j) $step) (mul 100.0 (div (sub $max $a) $span))) -}}
+  {{- end -}}
+  {{- $line := delimit $pts " " -}}
+  <svg class="{{ $class }}" viewBox="0 0 360 100" preserveAspectRatio="none" aria-hidden="true" focusable="false">{{ if $.ground }}<polygon class="skyline-ground" points="{{ $line }} 360,110 0,110"/>{{ end }}<polyline points="{{ $line }}" vector-effect="non-scaling-stroke"/></svg>
+{{- else -}}
+  <svg class="{{ $class }}" viewBox="0 0 360 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><polyline points="0,100 360,100" vector-effect="non-scaling-stroke"/></svg>
+{{- end -}}

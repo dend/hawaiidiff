@@ -1,0 +1,17 @@
+{{ partial "head.html" (dict "context" . "customTitle" "Not found") }}
+<body>
+    {{ partial "header.html" . }}
+
+    <main id="main" class="page">
+        <nav class="crumbs" aria-label="Back">
+            <a href="/" class="crumb-back"><span>All cameras</span></a>
+        </nav>
+        <article class="prose">
+            <h1 class="display">No camera lives at this address</h1>
+        </article>
+    </main>
+
+    {{ partial "footer.html" . }}
+    {{ partial "scripts.html" . }}
+</body>
+</html>

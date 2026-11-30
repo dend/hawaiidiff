@@ -1,0 +1,26 @@
+{{- /*
+  The note under a camera's name on its card and in the summit panel: a short label and a
+  value on one line, given only where the image is not from the newest run ("From 3:45 PM",
+  "From November 27"). On the Not updating shelf, whose title says what happened, the label
+  is just "Since". Dates leave out the year when it is the newest run's. Context: dict
+  "entry" (snapshot-index entry), "last" (a frame from the newest run), "shelf" (bool).
+*/ -}}
+{{- $e := .entry -}}
+{{- $f := $e.latest -}}
+{{- $label := "" -}}
+{{- $value := "" -}}
+{{- with $e.quiet_since -}}
+  {{- $label = cond $.shelf "Since" (cond $e.quiet_same "Same image since" "Not updating since") -}}
+  {{- $value = .day -}}
+  {{- if and $.last (ne (substr .date -4) (substr $.last.date -4)) -}}{{- $value = .date -}}{{- end -}}
+{{- else -}}
+  {{- with $f -}}
+    {{- if or (not $.last) (ne .unix $.last.unix) -}}
+      {{- $label = "From" -}}
+      {{- $value = cond (and $.last (eq .day $.last.day)) .clock .day -}}
+    {{- end -}}
+  {{- else -}}
+    {{- $label = "No images yet" -}}
+  {{- end -}}
+{{- end -}}
+{{- with $label }}<span class="meta-label">{{ . }}</span>{{ end }}{{ with $value }} <span class="meta-value">{{ . }}</span>{{ end -}}
