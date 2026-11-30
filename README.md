@@ -54,7 +54,7 @@ Output will be in the `public/` directory, ready for deployment to any static ho
 `.github/workflows/deploy.yml` builds the site with Hugo and deploys it to the `hawaiidiff` Cloudflare Pages project with Wrangler:
 
 - Production: on every push to `main`, and after every successful snapshot run (the snapshot bot's merges start no workflows by themselves)
-- Previews: for pull requests from branches in this repository
+- Previews: for pull requests from branches in this repository, except the snapshot bot's, which change only images and `data/sky.json`
 
 It needs two repository secrets: `CLOUDFLARE_API_TOKEN`, an API token with the Account > Cloudflare Pages > Edit permission, and `CLOUDFLARE_ACCOUNT_ID`. Without them the workflow still builds the site as a check and skips the deploy. Turn off the Pages project's own automatic Git deployments, so each change deploys once, from the workflow.
 
