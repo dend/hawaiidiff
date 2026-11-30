@@ -14,7 +14,7 @@ A static website that displays real-time snapshots from telescope cameras on Mau
 
 ## Prerequisites
 
-- [Hugo](https://gohugo.io/installation/) extended edition (v0.120.0 or later, tested with v0.168). The extended edition makes the WebP thumbnails, and `js.Build` bundles the JavaScript without Node. On Cloudflare Pages, set `HUGO_VERSION` accordingly.
+- [Hugo](https://gohugo.io/installation/) extended edition, v0.158.0 or later (the deploy workflow uses v0.168.0). The extended edition makes the WebP thumbnails, and `js.Build` bundles the JavaScript without Node.
 - Python 3 (standard library only) for `tools/sky_state.py`
 - Blender 5.2 (optional, only to re-render the summit model with `tools/3d/build_summit.py` or the mark and favicons with `tools/3d/build_mark.py`)
 - Bash shell (for snapshot collection script)
@@ -48,6 +48,15 @@ hugo --minify
 ```
 
 Output will be in the `public/` directory, ready for deployment to any static hosting service.
+
+### Deployment
+
+`.github/workflows/deploy.yml` builds the site with Hugo and deploys it to the `hawaiidiff` Cloudflare Pages project with Wrangler:
+
+- Production: on every push to `main`, and after every successful snapshot run (the snapshot bot's merges start no workflows by themselves)
+- Previews: for pull requests from branches in this repository
+
+It needs two repository secrets: `CLOUDFLARE_API_TOKEN`, an API token with the Account > Cloudflare Pages > Edit permission, and `CLOUDFLARE_ACCOUNT_ID`. Without them the workflow still builds the site as a check and skips the deploy. Turn off the Pages project's own automatic Git deployments, so each change deploys once, from the workflow.
 
 ## Camera Configuration
 

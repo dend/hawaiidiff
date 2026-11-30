@@ -15,3 +15,8 @@ Design-time tools, not needed to build the site: Blender 5.2 (`tools/3d/build_su
 `tools/3d/build_mark.py`), fontTools (once, for the font files above) and
 the Python 3 standard library (`tools/sky_state.py`, also run by the collector workflow). Their
 outputs are committed.
+
+Deployment, in `.github/workflows/deploy.yml`: the Hugo extended release binary (pinned to
+0.168.0), `actions/checkout`, `actions/cache` (keeps processed images between builds) and
+`cloudflare/wrangler-action`, Cloudflare's own action, which uploads `public/` to the Pages
+project. Nothing from these reaches the site.
