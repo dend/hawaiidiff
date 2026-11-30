@@ -24,6 +24,8 @@ Writes (sRGB, straight alpha)
                                                       dusk (static/3d/hero-dusk.webp) standing out
                                                       of a sea of clouds under a starry sky
                                                       (card_sky.py), the lockup in the top left
+    .github/banner.jpg                                the README's banner, 1600 x 400: the same
+                                                      scene, wide, the lockup on the left
     static/favicon/favicon-16x16.png, favicon-32x32.png, favicon.ico (16, 32, 48) and static/favicon.ico:
                                                       the dome on a rounded square of the page colour
     static/favicon/apple-touch-icon.png, android-chrome-192x192.png, android-chrome-512x512.png:
@@ -485,6 +487,10 @@ OG_MARK_GAP = 18.0                      # the dome to the text, px
 TRACK = 0.14                            # letter-spacing of the wordmark, em
 HORIZON, SUN_X = 336.0, 1300.0          # the horizon's row; the sun, just set beyond the right edge
 HERO_SCALE, HERO_X, HERO_Y = 0.55, -110, 150    # the dusk render's size and place on the card
+BANNER_W, BANNER_H, BANNER_HORIZON = 1600, 400, 275   # the README's banner, and its horizon's row
+BANNER_HERO = (0.46, 603, -54)                  # the render's size and place: past the right and bottom edges
+BANNER_FADE = (312, 470, 1.05, 55, 0.7)         # how its left end recedes into the air (compose)
+BANNER_LOCK_X = 88                              # the lockup's left edge on the banner
 WORD_TOP, WORD_FOOT = card_sky.hexrgb('#fdf8f0'), card_sky.hexrgb('#f2d3a6')   # the wordmark's fill, cap top to baseline
 LINE_DARKEN = 1.75                      # coverage exponent for the small line, to match a browser
 LINE_INK, LINE_SHADOW = card_sky.hexrgb('#efe7de'), card_sky.hexrgb('#140a08')
@@ -613,6 +619,20 @@ word_cov, line_cov = np.clip(TYPE[..., 0], 0, 1), np.clip(TYPE[..., 1], 0, 1)
 line_cov = 1 - (1 - line_cov) ** LINE_DARKEN
 
 
+# the lockup as patches round it, with room for the line's shadow, to place on any canvas
+PAD = 40
+px0, py0 = OG_MARGIN - PAD, OG_MARGIN - PAD
+px1, py1 = math.ceil(pen0 + word_adv + PAD), math.ceil(base_line + PAD)
+WORD_P = word_cov[py0:py1, px0:px1]
+LINE_P = line_cov[py0:py1, px0:px1]
+SHADOW_P = (card_sky.blur(np.roll(line_cov, 1, axis=0), 8.0) * 0.9)[py0:py1, px0:px1]
+k = np.clip((np.arange(py0, py1) - (OG_MARGIN + 0.3 * OG_WORD * cap)) / (0.7 * OG_WORD * cap), 0, 1)[:, None, None]
+FILL_P = (WORD_TOP + (WORD_FOOT - WORD_TOP) * k) * np.ones((1, px1 - px0, 1))   # a warm white, lighter at the top
+mh = round(mark_px)
+DOME = to_png(resize(BIG, round(mh * BIG.shape[1] / BIG.shape[0]), mh)) / 255.0
+LOCK_W, LOCK_H = pen0 + word_adv - OG_MARGIN, mark_px
+
+
 def load_srgb(rel):
     """An image from the repo as sRGB, 0..1, top row first."""
     img = bpy.data.images.load(os.path.join(REPO, rel))
@@ -629,43 +649,80 @@ def over(dst, x, y, rgb, alpha):
     dst[y0:y1, x0:x1] += (rgb[y0 - y:y1 - y, x0 - x:x1 - x] - dst[y0:y1, x0:x1]) * a
 
 
-# the sky, the clouds and the stars, which keep clear of the lockup
-lab = card_sky.clouds(card_sky.sky(OG_W, OG_H, HORIZON, SUN_X), HORIZON, SUN_X)
-canvas = card_sky.from_oklab(lab)
-card_sky.draw_stars(canvas, card_sky.stars(lab, HORIZON, (OG_MARGIN - 24, OG_MARGIN - 24, pen0 + word_adv + 40, base_line + 35)))
-
 # the summit: the dusk render, cut out along the afternoon render's outline (the brightest, so
-# its shadows stay solid), its foot easing into the dark
-hw, hh = round(2880 * HERO_SCALE), round(1280 * HERO_SCALE)
-hero = resize(load_srgb('static/3d/hero-dusk.webp'), hw, hh)
-alpha = resize(card_sky.land_alpha(load_srgb('static/3d/hero-afternoon.webp'))[..., None], hw, hh)[..., 0]
-alpha *= np.interp(np.arange(hh) / hh, [0, 0.62, 0.78, 0.94, 1], [1, 1, 0.55, 0, 0])[:, None]
-over(canvas, HERO_X, HERO_Y, hero, np.clip(alpha, 0, 1))
-fade = np.interp(np.arange(OG_H), [0, OG_H * 0.74, OG_H], [0, 0, 0.82])[:, None, None]
-canvas += (card_sky.hexrgb(NIGHT) - canvas) * fade
+# its shadows stay solid)
+HERO = load_srgb('static/3d/hero-dusk.webp')
+HERO_ALPHA = card_sky.land_alpha(load_srgb('static/3d/hero-afternoon.webp'))
 
-# the lockup: the dome, the wordmark (a warm white, lighter at the top), the line with a soft shadow
-mh = round(mark_px)
-mw = round(mh * BIG.shape[1] / BIG.shape[0])
-dome = to_png(resize(BIG, mw, mh)) / 255.0
-over(canvas, OG_MARGIN, OG_MARGIN, dome[..., :3], dome[..., 3])
-k = np.clip((np.arange(OG_H) - (OG_MARGIN + 0.3 * OG_WORD * cap)) / (0.7 * OG_WORD * cap), 0, 1)[:, None, None]
-fill = (WORD_TOP + (WORD_FOOT - WORD_TOP) * k) * np.ones((1, OG_W, 1))
-canvas += (fill - canvas) * word_cov[..., None]
-shadow = card_sky.blur(np.roll(line_cov, 1, axis=0), 8.0) * 0.9
-canvas += (LINE_SHADOW - canvas) * shadow[..., None]
-canvas += (LINE_INK - canvas) * line_cov[..., None]
 
-# dithered to 8 bits, so the long gradients keep no bands, and saved as JPEG
-noise = np.random.default_rng(9)
-rgb8 = np.clip(np.round(canvas * 255 + noise.random(canvas.shape) - noise.random(canvas.shape)), 0, 255)
-rgba = np.concatenate([rgb8, np.full((OG_H, OG_W, 1), 255.0)], axis=2)
-og = bpy.data.images.new('og', OG_W, OG_H, alpha=False, float_buffer=False)
-og.pixels.foreach_set((rgba[::-1].astype(np.float32) / 255).ravel())
-og.file_format = 'JPEG'
-path = os.path.join(ROOT, 'static', 'brand', 'og.jpg')
-og.save(filepath=path, quality=90)
-print(f'static/brand/og.jpg: {os.path.getsize(path)} bytes, line tracking {line_track:.4f} em')
+def smooth(t):
+    t = np.clip(t, 0, 1)
+    return t * t * (3 - 2 * t)
+
+
+def crop(img, x, y, w, h):
+    """The w x h window of img at (x, y), zero outside img."""
+    out = np.zeros((h, w) + img.shape[2:])
+    x0, y0, x1, y1 = max(0, x), max(0, y), min(img.shape[1], x + w), min(img.shape[0], y + h)
+    out[y0 - y:y1 - y, x0 - x:x1 - x] = img[y0:y1, x0:x1]
+    return out
+
+
+def compose(w, h, horizon, sun_x, hero_scale, hero_x, hero_y, lock_x, lock_y, foot=True, fade=None):
+    """The sky, the clouds and the stars (clear of the lockup), the summit, then the lockup with
+    its top left at (lock_x, lock_y). sRGB, 0..1. With foot, the summit's foot eases into the
+    dark. With fade (x0, width, slant, wisp, haze), its left end recedes into the air: past
+    the line x = x0 + slant * y it takes on the colour of the sky and clouds behind it (up to haze)
+    and turns transparent over `width` px, so the lower slopes go before the ridge, and soft cloud
+    noise of `wisp` px breaks up the edge."""
+    lab = card_sky.clouds(card_sky.sky(w, h, horizon, sun_x), horizon, sun_x)
+    clean = card_sky.from_oklab(lab)
+    canvas = clean.copy()
+    clear = (lock_x - 24, lock_y - 24, lock_x + LOCK_W + 40, lock_y + LOCK_H + 35)
+    card_sky.draw_stars(canvas, card_sky.stars(lab, horizon, clear, n=round(300 * w * h / (OG_W * OG_H))))
+    hw, hh = round(HERO.shape[1] * hero_scale), round(HERO.shape[0] * hero_scale)
+    hero = resize(HERO, hw, hh)
+    alpha = resize(HERO_ALPHA[..., None], hw, hh)[..., 0]
+    if foot:
+        alpha *= np.interp(np.arange(hh) / hh, [0, 0.62, 0.78, 0.94, 1], [1, 1, 0.55, 0, 0])[:, None]
+    if fade:
+        x0, width, slant, wisp, haze = fade
+        ys, xs = np.mgrid[hero_y:hero_y + hh, hero_x:hero_x + hw].astype(np.float64)
+        d = (xs - x0 - slant * ys + wisp * card_sky.wisps(ys, xs)) / width
+        air = crop(card_sky.blur(clean, 12.0), hero_x, hero_y, hw, hh)     # behind it, without stars or texture
+        hero += (air - hero) * (haze * (1 - smooth((d + 0.15) / 1.6)))[..., None]
+        alpha *= smooth(d) ** 1.4
+    over(canvas, hero_x, hero_y, hero, np.clip(alpha, 0, 1))
+    canvas += (card_sky.hexrgb(NIGHT) - canvas) * np.interp(np.arange(h), [0, h * 0.74, h], [0, 0, 0.82])[:, None, None]
+    over(canvas, lock_x, lock_y, DOME[..., :3], DOME[..., 3])
+    tx, ty = lock_x - OG_MARGIN + px0, lock_y - OG_MARGIN + py0
+    over(canvas, tx, ty, FILL_P, WORD_P)
+    over(canvas, tx, ty, np.broadcast_to(LINE_SHADOW, FILL_P.shape), SHADOW_P)
+    over(canvas, tx, ty, np.broadcast_to(LINE_INK, FILL_P.shape), LINE_P)
+    return canvas
+
+
+def save_jpeg(canvas, rel, quality):
+    """Dithered to 8 bits, so the long gradients keep no bands, and saved as JPEG."""
+    h, w = canvas.shape[:2]
+    noise = np.random.default_rng(9)
+    rgb8 = np.clip(np.round(canvas * 255 + noise.random(canvas.shape) - noise.random(canvas.shape)), 0, 255)
+    img = bpy.data.images.new(os.path.basename(rel), w, h, alpha=False, float_buffer=False)
+    img.pixels.foreach_set((np.concatenate([rgb8, np.full((h, w, 1), 255.0)], axis=2)[::-1].astype(np.float32) / 255).ravel())
+    img.file_format = 'JPEG'
+    path = os.path.join(ROOT, *rel.split('/'))
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    img.save(filepath=path, quality=quality)
+    print(f'{rel}: {os.path.getsize(path)} bytes')
+
+
+save_jpeg(compose(OG_W, OG_H, HORIZON, SUN_X, HERO_SCALE, HERO_X, HERO_Y, OG_MARGIN, OG_MARGIN), 'static/brand/og.jpg', 90)
+print(f'line tracking {line_track:.4f} em')
+
+# the README's banner: the same scene wide and short, the lockup on the left in the middle of the
+# height, the summit coming in from the right and bottom edges and fading into mist toward it
+save_jpeg(compose(BANNER_W, BANNER_H, BANNER_HORIZON, BANNER_W + 100.0, BANNER_HERO[0], BANNER_HERO[1], BANNER_HERO[2],
+                  BANNER_LOCK_X, round((BANNER_H - LOCK_H) / 2), foot=False, fade=BANNER_FADE), '.github/banner.jpg', 88)
 
 # the EXR renders and intermediate PNGs (about 10 MB) are not kept
 shutil.rmtree(WORK, ignore_errors=True)
