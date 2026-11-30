@@ -7,7 +7,7 @@
   fill runs a little past the bottom so no row of sky shows under the mountains).
 */ -}}
 {{- $class := .class | default "skyline" -}}
-{{- with site.Data.skyline -}}
+{{- with hugo.Data.skyline -}}
   {{- $alts := .alt -}}
   {{- $n := len $alts -}}
   {{- $step := .step | default 0.5 -}}

@@ -8,7 +8,7 @@
   Context: dict "index" (snapshot index), "frame" (the run frame the lighting should match).
 */ -}}
 {{- $index := .index -}}
-{{- with index site.Data "summit-map" -}}
+{{- with index hugo.Data "summit-map" -}}
 {{- $map := . -}}
 
 {{- /* Normalize: v2 maps have a "hero" view; v1 maps had a single "render" */ -}}
@@ -26,7 +26,7 @@
 {{- $state := partial "summit-state.html" $.frame -}}
 {{- $s := index $hero.states $state | default (index $hero.states "afternoon") -}}
 {{- $info := dict -}}
-{{- with site.Data.facilities -}}{{- range .facilities -}}{{- $info = merge $info (dict .id .) -}}{{- end -}}{{- end -}}
+{{- with hugo.Data.facilities -}}{{- range .facilities -}}{{- $info = merge $info (dict .id .) -}}{{- end -}}{{- end -}}
 
 {{- /* Cameras by the facility they are mounted on, in wall order */ -}}
 {{- $byFacility := dict -}}

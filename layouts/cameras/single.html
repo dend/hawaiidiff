@@ -15,7 +15,7 @@
 {{ $next := index $all (mod (add $position 1) $total) }}
 {{ $camera := $entry.camera }}
 {{ $facility := dict }}
-{{ with site.Data.facilities }}{{ range .facilities }}{{ if eq .id $camera.facility }}{{ $facility = . }}{{ end }}{{ end }}{{ end }}
+{{ with hugo.Data.facilities }}{{ range .facilities }}{{ if eq .id $camera.facility }}{{ $facility = . }}{{ end }}{{ end }}{{ end }}
 {{ $latest := $entry.latest }}
 
 {{/* Social image: the newest snapshot at 1200 x 630. Fisheye all-sky circles and portrait or

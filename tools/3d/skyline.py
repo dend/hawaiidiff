@@ -6,7 +6,6 @@ Run from the repo root (stdlib only, ~1 minute):
 Inputs: tools/3d/inputs/summit_z15 and region_z9 heightmaps (see fetch_dem.py).
 Writes:
     data/skyline.json       apparent elevation of the horizon every 0.5 deg of azimuth
-    static/3d/skyline.svg   the whole profile as one thin polyline
 
 Method: from an eye 1.7 m above the published summit elevation (4,207 m) at Puʻu Wēkiu, march outward along each azimuth
 to 300 km, sampling the summit DEM near the summit and the regional DEM beyond. The
@@ -109,20 +108,6 @@ def main():
                source='AWS Terrain Tiles (Terrarium), USGS 3DEP-derived; computed by tools/3d/skyline.py')
     json.dump(out, open(os.path.join(ROOT, 'data', 'skyline.json'), 'w', encoding='utf-8'), separators=(',', ':'),
               ensure_ascii=False)
-
-    # SVG: x = azimuth * 10, y = (top - alt) * 10 * EXAG; viewBox 0 0 3600 H
-    exag = 12
-    top = max(alts) + 0.1
-    hgt = round((top - sea + 0.1) * 10 * exag)
-    pts = ' '.join(f'{round(i * STEP_DEG * 10, 1)},{round((top - a) * 10 * exag, 1)}' for i, a in enumerate(alts + alts[:1]))
-    svg = (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 3600 {hgt}" preserveAspectRatio="none">\n'
-           f'<!-- Skyline from Puu Wekiu (summit of Mauna Kea), azimuth 0-360 deg left to right. '
-           f'x = azimuth_deg * 10; y = ({top:.3f} - apparent_elevation_deg) * {10 * exag} '
-           f'(vertical exaggeration {exag}x). Data: data/skyline.json -->\n'
-           f'<polyline fill="none" stroke="currentColor" stroke-width="1" vector-effect="non-scaling-stroke" '
-           f'points="{pts}"/>\n</svg>\n')
-    os.makedirs(os.path.join(ROOT, 'static', '3d'), exist_ok=True)
-    open(os.path.join(ROOT, 'static', '3d', 'skyline.svg'), 'w', encoding='utf-8').write(svg)
 
     print(f'eye {h_eye:.1f} m, sea horizon {sea} deg, max {max(alts)} deg at {alts.index(max(alts)) * STEP_DEG} deg')
     for p in peaks:

@@ -98,7 +98,7 @@ The `collector/fetch-snapshots.sh` script downloads and converts camera snapshot
 - Converts to WebP format (80% quality)
 - Saves with timestamp: `YYYY_MM_DD_HH_MM.webp`
 - Keeps the 11 most recent snapshots per camera
-- Runs automatically via GitHub Actions every 20 minutes
+- Runs from GitHub Actions on a 20-minute schedule (GitHub starts scheduled runs late, so in practice every few hours)
 
 After each collection, `tools/sky_state.py` computes the Sun and Moon state for every snapshot time and writes `data/sky.json`. Filenames are America/Los_Angeles wall-clock times.
 
@@ -119,7 +119,8 @@ brew install jq webp
 ```
 hawaiidiff/
 ├── .github/
-│   └── workflows/        # GitHub Actions automation
+│   ├── scripts/          # Signed commits for the snapshot bot
+│   └── workflows/        # Snapshot collection and deployment
 ├── assets/
 │   ├── css/             # Stylesheets (main.css)
 │   └── js/              # JavaScript modules, bundled by Hugo's js.Build
@@ -128,7 +129,7 @@ hawaiidiff/
 │   └── contracts/           # JSON schema for cameras
 ├── content/
 │   ├── about.md         # About page content
-│   └── cameras/         # Camera markdown files (generated)
+│   └── cameras/         # A field note for each camera
 ├── data/
 │   ├── cameras.json     # Camera configuration
 │   ├── facilities.json  # Observatories and distant landmarks
@@ -163,7 +164,7 @@ Keep images out of `data/`: a single PNG there makes Hugo drop all of `site.Data
 
 ## How It Works
 
-1. **Snapshot Collection**: GitHub Actions runs `fetch-snapshots.sh` every 20 minutes
+1. **Snapshot Collection**: GitHub Actions runs `fetch-snapshots.sh` on a 20-minute schedule
 2. **Image Processing**: Downloaded images are converted to WebP format
 3. **Storage Strategy**: 
    - All images saved to `archive/{camera-id}/` (source of truth, full archive)
@@ -178,9 +179,18 @@ Each camera has:
 - **Stage**: The latest snapshot at its native aspect ratio, with View, Wipe, Blink and Diff modes
 - **Timeline**: Recent snapshots on a strip shaded by the Sun's altitude, so gaps and nights are visible
 - **Locator**: Where the camera stands on the summit and what is in view
-- **Navigation**: Previous/next camera by bearing, with the arrow keys
+- **Navigation**: Previous and next camera in the home page's order, with the arrow keys
 - **Timestamp Display**: HST in North American format ("November 28, 2026, 5:45 PM HST"), plus how long ago
 - **GitHub Integration**: Links to view full snapshot history
+
+## Credits
+
+- Images: the observatories' cameras, via the [Maunakea Weather Center](http://mkwc.ifa.hawaii.edu/current/cams/index.cgi?mode=multi), University of Hawaiʻi at Hilo
+- Terrain: the USGS 3DEP 1 m lidar elevation model (public domain) and AWS Terrain Tiles
+- Facility and road positions: © OpenStreetMap contributors, under the ODbL 1.0, credited in the site's footer
+- Type: [Overpass](https://overpassfont.org/), under the SIL Open Font License 1.1 (`static/fonts/OFL.txt`), vendored in `static/fonts/` with static instances for the social card in `tools/3d/inputs/`
+
+The site loads nothing from other servers. Blender, fontTools and Python are only needed to regenerate the committed renders, fonts and data.
 
 ## License
 

@@ -24,14 +24,14 @@
 */ -}}
 {{- $hst := time.ParseDuration "-10h" -}}
 {{- $skyRuns := dict -}}
-{{- with site.Data.sky -}}{{- with .runs -}}{{- $skyRuns = . -}}{{- end -}}{{- end -}}
+{{- with hugo.Data.sky -}}{{- with .runs -}}{{- $skyRuns = . -}}{{- end -}}{{- end -}}
 {{- $bandOrder := slice "observatories" "landscape" "sky" -}}
 
 {{- $entries := slice -}}
 {{- $runs := slice -}}
 {{- $runSky := dict -}}
 
-{{- range site.Data.cameras.cameras -}}
+{{- range hugo.Data.cameras.cameras -}}
   {{- $cam := . -}}
   {{- $id := .id -}}
   {{- $dir := printf "static/images/%s" $id -}}
