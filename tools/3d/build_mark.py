@@ -489,7 +489,7 @@ HORIZON, SUN_X = 336.0, 1300.0          # the horizon's row; the sun, just set b
 HERO_SCALE, HERO_X, HERO_Y = 0.55, -110, 150    # the dusk render's size and place on the card
 BANNER_W, BANNER_H, BANNER_HORIZON = 1600, 400, 275   # the README's banner, and its horizon's row
 BANNER_HERO = (0.46, 603, -54)                  # the render's size and place: past the right and bottom edges
-BANNER_FADE = (620, 790)                        # the columns over which its left end dissolves
+BANNER_FADE = (312, 470, 1.05, 55, 0.7)         # how its left end recedes into the air (compose)
 BANNER_LOCK_X = 88                              # the lockup's left edge on the banner
 WORD_TOP, WORD_FOOT = card_sky.hexrgb('#fdf8f0'), card_sky.hexrgb('#f2d3a6')   # the wordmark's fill, cap top to baseline
 LINE_DARKEN = 1.75                      # coverage exponent for the small line, to match a browser
@@ -671,10 +671,13 @@ def crop(img, x, y, w, h):
 def compose(w, h, horizon, sun_x, hero_scale, hero_x, hero_y, lock_x, lock_y, foot=True, fade=None):
     """The sky, the clouds and the stars (clear of the lockup), the summit, then the lockup with
     its top left at (lock_x, lock_y). sRGB, 0..1. With foot, the summit's foot eases into the
-    dark; with fade (x0, x1), its left end dissolves between those columns into mist the colour
-    of what lies behind it (the scene, blurred so it carries no horizon line)."""
+    dark. With fade (x0, width, slant, wisp, haze), its left end recedes into the air: past
+    the line x = x0 + slant * y it takes on the colour of the sky and clouds behind it (up to haze)
+    and turns transparent over `width` px, so the lower slopes go before the ridge, and soft cloud
+    noise of `wisp` px breaks up the edge."""
     lab = card_sky.clouds(card_sky.sky(w, h, horizon, sun_x), horizon, sun_x)
-    canvas = card_sky.from_oklab(lab)
+    clean = card_sky.from_oklab(lab)
+    canvas = clean.copy()
     clear = (lock_x - 24, lock_y - 24, lock_x + LOCK_W + 40, lock_y + LOCK_H + 35)
     card_sky.draw_stars(canvas, card_sky.stars(lab, horizon, clear, n=round(300 * w * h / (OG_W * OG_H))))
     hw, hh = round(HERO.shape[1] * hero_scale), round(HERO.shape[0] * hero_scale)
@@ -683,11 +686,12 @@ def compose(w, h, horizon, sun_x, hero_scale, hero_x, hero_y, lock_x, lock_y, fo
     if foot:
         alpha *= np.interp(np.arange(hh) / hh, [0, 0.62, 0.78, 0.94, 1], [1, 1, 0.55, 0, 0])[:, None]
     if fade:
-        xs = hero_x + np.arange(hw)
-        alpha *= smooth((xs - fade[0]) / (fade[1] - fade[0]))[None, :]
-        tint = 0.88 * (1 - smooth((xs - fade[0]) / (fade[1] + 90 - fade[0])))
-        mist = crop(card_sky.blur(canvas, 22.0), hero_x, hero_y, hw, hh)
-        hero += (mist - hero) * tint[None, :, None]
+        x0, width, slant, wisp, haze = fade
+        ys, xs = np.mgrid[hero_y:hero_y + hh, hero_x:hero_x + hw].astype(np.float64)
+        d = (xs - x0 - slant * ys + wisp * card_sky.wisps(ys, xs)) / width
+        air = crop(card_sky.blur(clean, 12.0), hero_x, hero_y, hw, hh)     # behind it, without stars or texture
+        hero += (air - hero) * (haze * (1 - smooth((d + 0.15) / 1.6)))[..., None]
+        alpha *= smooth(d) ** 1.4
     over(canvas, hero_x, hero_y, hero, np.clip(alpha, 0, 1))
     canvas += (card_sky.hexrgb(NIGHT) - canvas) * np.interp(np.arange(h), [0, h * 0.74, h], [0, 0, 0.82])[:, None, None]
     over(canvas, lock_x, lock_y, DOME[..., :3], DOME[..., 3])

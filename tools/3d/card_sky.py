@@ -112,6 +112,17 @@ class Lattice:
         return out
 
 
+def wisps(ys, xs, seed=3):
+    """Soft fractal noise at pixel coordinates, stretched sideways like layers of mist (unit
+    standard deviation), for breaking up the edge of a fade."""
+    rng = np.random.default_rng(seed)
+    n = np.zeros(np.shape(xs))
+    for o, (fx, fy, amp) in enumerate(((1 / 260, 1 / 80, 1.0), (1 / 120, 1 / 38, 0.5), (1 / 55, 1 / 18, 0.25))):
+        lat = Lattice(rng.standard_normal((256, 256)))
+        n += amp * lat(ys * fy + 37 * o, xs * fx + 11 * o)
+    return n / n.std()
+
+
 # ---------------------------------------------------------------- the sky
 def sky(w, h, horizon, sun_x):
     """The sky above the horizon (and its colours continued below), in Oklab, h x w x 3."""
