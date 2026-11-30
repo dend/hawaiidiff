@@ -10,7 +10,7 @@
 {{- $whole := false -}}
 {{- with $f -}}{{- $whole = or (and (eq $c.kind "allsky") (ge (float ($c.hfov_deg | default 180)) 150.0)) (lt .ar 1.2) -}}{{- end -}}
 {{- $facilityName := "" -}}
-{{- with site.Data.facilities -}}{{- range .facilities -}}{{- if eq .id $c.facility -}}{{- $facilityName = .name -}}{{- end -}}{{- end -}}{{- end -}}
+{{- with hugo.Data.facilities -}}{{- range .facilities -}}{{- if eq .id $c.facility -}}{{- $facilityName = .name -}}{{- end -}}{{- end -}}{{- end -}}
 <a class="tile{{ if $e.quiet }} is-quiet{{ end }}{{ if .small }} is-small{{ end }}{{ if $whole }} is-whole{{ end }}" href="/cameras/{{ $c.id }}/"
    id="tile-{{ $c.id }}"
    data-camera="{{ $c.id }}"

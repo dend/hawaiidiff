@@ -5,7 +5,7 @@
   Hale Pōhaku, Mauna Loa) get no map.
 */ -}}
 {{- $camera := .camera -}}
-{{- with index site.Data "summit-map" -}}
+{{- with index hugo.Data "summit-map" -}}
 {{- with .locator -}}
 {{- $loc := . -}}
 {{- $wedge := index ($loc.wedges | default dict) $camera.id -}}
