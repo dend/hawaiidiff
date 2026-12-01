@@ -218,6 +218,40 @@ export function initCompare(data) {
     button.addEventListener('click', () => setMode(button.dataset.mode));
   });
   gain?.addEventListener('input', () => box.style.setProperty('--gain', gain.value));
+
+  // Share: the link to this view (the snapshot, and what it is compared with). Phones get their
+  // share sheet; elsewhere the link is copied. Links to a snapshot preview that snapshot
+  // (functions/cameras/_middleware.js).
+  const share = stage.querySelector('[data-share]');
+  const shareStatus = stage.querySelector('[data-share-status]');
+  let shareTimer = 0;
+  const said = text => {
+    share.textContent = text;
+    shareStatus.textContent = text;
+    clearTimeout(shareTimer);
+    shareTimer = setTimeout(() => {
+      share.textContent = 'Share';
+      shareStatus.textContent = '';
+    }, 2000);
+  };
+  share?.addEventListener('click', async () => {
+    writeURL();
+    const url = window.location.href;
+    if (navigator.share && window.matchMedia('(pointer: coarse)').matches) {
+      try {
+        await navigator.share({ title: document.title, url });
+      } catch (error) {
+        // dismissed
+      }
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(url);
+      said('Link copied');
+    } catch (error) {
+      window.prompt('Copy this link:', url);
+    }
+  });
   brighten?.addEventListener('click', () => {
     const on = brighten.getAttribute('aria-pressed') !== 'true';
     brighten.setAttribute('aria-pressed', String(on));

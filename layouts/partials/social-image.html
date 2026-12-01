@@ -1,0 +1,21 @@
+{{- /*
+  A snapshot as a 1200 x 630 social image: photos fill the frame, while fisheye all-sky circles
+  and portrait or near-square frames are shown whole on black, as on the cards. Context: dict
+  "camera" (data/cameras.json entry), "frame" (snapshot-index frame). Returns a dict (src, w, h,
+  alt) or false when the image is missing.
+*/ -}}
+{{- $camera := .camera -}}
+{{- $frame := .frame -}}
+{{- $og := false -}}
+{{- with resources.Get (printf "images/%s/%s.webp" $camera.id $frame.stem) -}}
+  {{- $whole := or (and (eq $camera.kind "allsky") (ge (float ($camera.hfov_deg | default 180)) 150.0)) (lt $frame.ar 1.2) -}}
+  {{- $img := .Fill "1200x630 Center jpg q80" -}}
+  {{- if $whole -}}
+    {{- $fit := .Fit "1200x630 jpg q80" -}}
+    {{- $top := div (sub 630 $fit.Height) 2 -}}
+    {{- $left := div (sub 1200 $fit.Width) 2 -}}
+    {{- $img = $fit | images.Filter (images.Padding $top (sub (sub 1200 $fit.Width) $left) (sub (sub 630 $fit.Height) $top) $left "#000") -}}
+  {{- end -}}
+  {{- $og = dict "src" $img.Permalink "path" $img.RelPermalink "w" $img.Width "h" $img.Height "alt" (printf "%s, %s" $camera.name $frame.full) -}}
+{{- end -}}
+{{- return $og -}}

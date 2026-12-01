@@ -18,22 +18,21 @@
 {{ with hugo.Data.facilities }}{{ range .facilities }}{{ if eq .id $camera.facility }}{{ $facility = . }}{{ end }}{{ end }}{{ end }}
 {{ $latest := $entry.latest }}
 
-{{/* Social image: the newest snapshot at 1200 x 630. Fisheye all-sky circles and portrait or
-     near-square frames are shown whole on black, as on the cards. */}}
+{{/* Social images: the newest snapshot for the page itself, and one for every snapshot on the
+     page, listed with its time in share.json for links to a snapshot or a comparison
+     (functions/cameras/_middleware.js puts the right one in the page's preview tags) */}}
 {{ $og := false }}
-{{ with $latest }}
+{{ with $latest }}{{ $og = partial "social-image.html" (dict "camera" $camera "frame" .) }}{{ end }}
+{{ $shareFrames := dict }}
+{{ range $entry.frames }}
     {{ $frame := . }}
-    {{ with resources.Get (printf "images/%s/%s.webp" $cameraId $frame.stem) }}
-        {{ $whole := or (and (eq $camera.kind "allsky") (ge (float ($camera.hfov_deg | default 180)) 150.0)) (lt $frame.ar 1.2) }}
-        {{ $img := .Fill "1200x630 Center jpg q80" }}
-        {{ if $whole }}
-            {{ $fit := .Fit "1200x630 jpg q80" }}
-            {{ $top := div (sub 630 $fit.Height) 2 }}
-            {{ $left := div (sub 1200 $fit.Width) 2 }}
-            {{ $img = $fit | images.Filter (images.Padding $top (sub (sub 1200 $fit.Width) $left) (sub (sub 630 $fit.Height) $top) $left "#000") }}
-        {{ end }}
-        {{ $og = dict "src" $img.Permalink "w" $img.Width "h" $img.Height "alt" (printf "%s, %s" $camera.name $frame.full) }}
+    {{ with partial "social-image.html" (dict "camera" $camera "frame" $frame) }}
+        {{ $shareFrames = merge $shareFrames (dict $frame.stem (dict "og" .path "full" $frame.full)) }}
     {{ end }}
+{{ end }}
+{{ with $shareFrames }}
+    {{ $share := dict "name" $camera.name "frames" . | jsonify }}
+    {{ (resources.FromString (printf "cameras/%s/share.json" $cameraId) $share).Publish }}
 {{ end }}
 {{ partial "head.html" (dict "context" . "customTitle" $camera.name "image" $og) }}
 <body class="camera-page">
@@ -80,6 +79,8 @@
                     </div>
                     <label class="gain" hidden>Gain <input type="range" min="1" max="8" step="0.5" value="3" data-gain></label>
                     <span class="toolbar-spacer"></span>
+                    <button type="button" class="tool share" data-share title="Share a link to this view">Share</button>
+                    <span class="visually-hidden" aria-live="polite" data-share-status></span>
                     <button type="button" class="tool" data-brighten aria-pressed="false">Brighten</button>
                 </div>
 
