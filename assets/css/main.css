@@ -1220,6 +1220,11 @@ html.red .tile-frame {
   flex: 1;
 }
 
+/* Wide enough for "Link copied", so the toolbar does not shift when it says so */
+.tool.share {
+  min-width: 7.5em;
+}
+
 .gain {
   display: inline-flex;
   align-items: center;
