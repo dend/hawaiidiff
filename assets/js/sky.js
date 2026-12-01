@@ -47,3 +47,51 @@ export function sun(date, site = SITE) {
   const j = julian(date), s = sunEquatorial(j);
   return horizontal(s.ra, s.dec, j, site);
 }
+
+/**
+ * Moon position and lit fraction, low precision (about 1°, enough to tell whether it lights the
+ * summit): moon(new Date()) -> {alt: 43.9, az: 140.2, illum: 0.58}. tools/sky_state.py has the
+ * full series for the per-run sky state.
+ */
+export function moon(date, site = SITE) {
+  const j = julian(date), d = j - 2451545;
+  const L = norm(218.316 + 13.176396 * d);
+  const M = norm(134.963 + 13.064993 * d) * D;     // the Moon's mean anomaly
+  const F = norm(93.272 + 13.22935 * d) * D;       // its argument of latitude
+  const E = norm(297.85 + 12.190749 * d) * D;      // its elongation
+  const Ms = norm(357.529 + 0.98560028 * d) * D;   // the Sun's mean anomaly
+  // the largest terms: equation of centre, evection, variation, annual equation
+  const lam = L + 6.289 * Math.sin(M) + 1.274 * Math.sin(2 * E - M) + 0.658 * Math.sin(2 * E)
+    - 0.186 * Math.sin(Ms) + 0.214 * Math.sin(2 * M) - 0.114 * Math.sin(2 * F);
+  const beta = 5.128 * Math.sin(F) + 0.281 * Math.sin(M + F) + 0.278 * Math.sin(M - F) + 0.173 * Math.sin(2 * E - F);
+  const [ra, dec] = eclipticToEquatorial(lam, beta, obliquity(j));
+  const s = sunEquatorial(j);
+  // elongation from the Sun, then the lit fraction from the phase angle (the Moon is ~1/390 as far)
+  const cosE = Math.cos(beta * D) * Math.cos((lam - s.lam) * D);
+  const elong = Math.acos(Math.max(-1, Math.min(1, cosE)));
+  const phase = Math.atan2(Math.sin(elong), 1 / 390 - Math.cos(elong));
+  // seen from the summit, not the Earth's centre: parallax lowers it by up to 0.95°
+  const h = horizontal(ra, dec, j, site);
+  return { alt: h.alt - 0.95 * Math.cos(h.alt * D), az: h.az, illum: (1 + Math.cos(phase)) / 2 };
+}
+
+/**
+ * Which pre-rendered lighting of the summit model fits the sky at a moment: the state_rule in
+ * data/summit-map.json, as layouts/partials/summit-state.html applies it to a snapshot's sky.
+ * Returns dawn, morning, midday, afternoon, dusk, moonlit or night.
+ */
+export function lightingState(date, site = SITE) {
+  const s = sun(date, site);
+  const east = s.az < 180;
+  if (s.alt >= 35) {
+    return 'midday';
+  }
+  if (s.alt >= 10) {
+    return east ? 'morning' : 'afternoon';
+  }
+  if (s.alt >= -6) {
+    return east ? 'dawn' : 'dusk';
+  }
+  const m = moon(date, site);
+  return m.alt > 5 && m.illum > 0.25 ? 'moonlit' : 'night';
+}

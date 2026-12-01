@@ -41,9 +41,17 @@
 <section class="summit-hero" aria-labelledby="summit-title" data-summit>
     <div class="summit-scroll" data-summit-scroll>
         <div class="summit-stage" style="aspect-ratio: {{ $hero.w }} / {{ $hero.h }}; --mask: url('{{ $hero.mask }}')">
+            {{- /* Lit for the newest snapshot; hero-light.js, inlined after it, relights it for the
+                   summit's sky at the moment the page opens, before it paints */}}
+            {{- $lights := dict -}}
+            {{- range $name, $st := $hero.states -}}{{- $lights = merge $lights (dict $name (dict "src" $st.src "src1440" $st.src1440)) -}}{{- end }}
             <img class="summit-render" src="{{ $s.src1440 }}" srcset="{{ $s.src1440 }} 1440w, {{ $s.src }} {{ $hero.w }}w"
                  sizes="max(760px, min(100vw, 1760px))" width="{{ $hero.w }}" height="{{ $hero.h }}" fetchpriority="high"
+                 data-state="{{ $state }}" data-w="{{ $hero.w }}" data-states="{{ $lights | jsonify }}"
                  alt="Model of the summit of Mauna Kea with its observatories">
+            {{- with resources.Get "js/hero-light.js" | js.Build (dict "minify" true "format" "iife" "target" "es2020") }}
+            <script>{{ .Content | safeJS }}</script>
+            {{- end }}
             <svg class="summit-wedges" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false">
                 {{- range $hero.cameras }}{{ $cid := .id }}{{ with .wedge }}
                 <polygon data-wedge="{{ $cid }}" points="{{ range . }}{{ index . 0 }},{{ index . 1 }} {{ end }}"/>

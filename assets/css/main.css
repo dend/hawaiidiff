@@ -876,6 +876,18 @@ html.red .tile-frame {
   height: 100%;
 }
 
+/* The next lighting, fading in over the render (summit.js) */
+.summit-render.is-next {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity 2s ease-in-out;
+}
+
+.summit-render.is-next.is-in {
+  opacity: 1;
+}
+
 .summit-wedges,
 .summit-leaders {
   position: absolute;

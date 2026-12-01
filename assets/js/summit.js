@@ -2,8 +2,11 @@
  * The summit hero. Observatory labels are placed so that none overlaps another label, a
  * building or another label's leader line. Picking an observatory dims the others and opens
  * its cameras in the panel under the model; pointing at a camera there (or at its card on the
- * wall) reveals the wedge of what it sees.
+ * wall) reveals the wedge of what it sees. The render stays lit for the summit's sky at the
+ * moment: when that changes (dawn, sunrise, moonrise...), the next lighting fades in.
  */
+
+import { lightingState } from './sky.js';
 
 const GAP = 6;          // px kept clear around every label
 const LIFTS = [16, 36, 56, 78, 100, 124, 150];
@@ -289,4 +292,60 @@ export function initSummit() {
     document.fonts.ready.then(layout);
   }
   layout();
+  keepLit(stage.querySelector('.summit-render'));
+}
+
+/** Check the sky once a minute; fade the next lighting in over the render once it has loaded */
+function keepLit(render) {
+  if (!render?.dataset.states) {
+    return;
+  }
+  let states;
+  try {
+    states = JSON.parse(render.dataset.states);
+  } catch (error) {
+    return;
+  }
+  const still = window.matchMedia('(prefers-reduced-motion: reduce)');
+  let busy = false;
+  const check = async () => {
+    const want = lightingState(new Date());
+    const s = states[want];
+    if (busy || !s || want === render.dataset.state) {
+      return;
+    }
+    busy = true;
+    const next = render.cloneNode(false);
+    next.removeAttribute('fetchpriority');
+    next.srcset = `${s.src1440} 1440w, ${s.src} ${render.dataset.w}w`;
+    next.src = s.src1440;
+    next.alt = '';
+    next.classList.add('is-next');
+    try {
+      await next.decode();
+    } catch (error) {
+      busy = false;
+      return;
+    }
+    render.after(next);
+    const settle = () => {
+      render.srcset = next.srcset;
+      render.src = next.src;
+      render.dataset.state = want;
+      next.remove();
+      busy = false;
+    };
+    if (still.matches) {
+      settle();
+      return;
+    }
+    requestAnimationFrame(() => requestAnimationFrame(() => next.classList.add('is-in')));
+    next.addEventListener('transitionend', () => render.decode().catch(() => {}).then(settle), { once: true });
+  };
+  setInterval(check, 60 * 1000);
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) {
+      check();
+    }
+  });
 }
