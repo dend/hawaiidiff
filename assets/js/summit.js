@@ -3,7 +3,9 @@
  * building or another label's leader line. Picking an observatory dims the others and opens
  * its cameras in the panel under the model; pointing at a camera there (or at its card on the
  * wall) reveals the wedge of what it sees. The render stays lit for the summit's sky at the
- * moment: when that changes (dawn, sunrise, moonrise...), the next lighting fades in.
+ * moment: when that changes (dawn, sunrise, moonrise...), the next lighting fades in. The
+ * summit turns: drag it, or use the buttons on its foot; it spins through quick frames and
+ * settles on the nearest of the full renders, 45 degrees apart, each with its own labels.
  */
 
 import { lightingState } from './sky.js';
@@ -11,6 +13,11 @@ import { lightingState } from './sky.js';
 const GAP = 6;          // px kept clear around every label
 const LIFTS = [16, 36, 56, 78, 100, 124, 150];
 const FADE = 48;        // px, the scroller's edge fade on phones (main.css .summit-scroll.is-scrollable)
+const SPIN_MS = 45;     // per spin frame when the summit turns on its own
+const DRAG_FRAMES = 20; // spin frames for a drag across the whole stage (180 degrees)
+const COMPASS = ['north', 'north-northeast', 'northeast', 'east-northeast', 'east', 'east-southeast', 'southeast',
+  'south-southeast', 'south', 'south-southwest', 'southwest', 'west-southwest', 'west', 'west-northwest',
+  'northwest', 'north-northwest'];
 
 function intersects(a, b, pad = 0) {
   return a.left < b.right + pad && a.right > b.left - pad && a.top < b.bottom + pad && a.bottom > b.top - pad;
@@ -292,7 +299,187 @@ export function initSummit() {
     document.fonts.ready.then(layout);
   }
   layout();
-  keepLit(stage.querySelector('.summit-render'));
+  const render = stage.querySelector('.summit-render');
+  keepLit(render);
+
+  // ---- Turning -------------------------------------------------------------------------
+
+  const turnBox = root.querySelector('[data-summit-turn]');
+  if (!turnBox || !root.dataset.views || !render) {
+    return;
+  }
+  const heading = turnBox.querySelector('[data-turn-heading]');
+  const still = window.matchMedia('(prefers-reduced-motion: reduce)');
+  let data = null;
+  let loading = null;
+  const load = () => {
+    loading ||= fetch(root.dataset.views).then(response => response.json()).then(json => {
+      data = json;
+    });
+    return loading;
+  };
+  let spin = 0;          // the spin frame on screen
+  let busy = false;
+  const frames = new Map();
+  const overlay = document.createElement('img');
+  overlay.className = 'summit-spin';
+  overlay.alt = '';
+  overlay.hidden = true;
+  render.after(overlay);
+  const mod = i => ((i % data.spin.count) + data.spin.count) % data.spin.count;
+  const frameUrl = i => data.spin.src.replace('{state}', render.dataset.state).replace('{i}', mod(i));
+  const fetchFrame = i => {
+    const url = frameUrl(i);
+    if (!frames.has(url)) {
+      const img = new Image();
+      img.src = url;
+      frames.set(url, img.decode().then(() => img, () => null));
+    }
+    return frames.get(url);
+  };
+  const ready = new Set();
+  const show = i => {
+    spin = i;
+    const url = frameUrl(i);
+    if (ready.has(url)) {
+      overlay.src = url;
+    }
+    fetchFrame(i).then(img => {
+      if (img) {
+        ready.add(url);
+        if (mod(spin) === mod(i)) {
+          overlay.src = url;
+        }
+      }
+    });
+  };
+  const nameOf = az => COMPASS[Math.round(az / 22.5) % 16];
+
+  async function begin() {
+    await load();
+    root.classList.add('is-turning');
+    overlay.src = frameUrl(spin);
+    overlay.hidden = false;
+    // every frame of this lighting, nearest first
+    for (let d = 0; d <= data.spin.count / 2; d++) {
+      fetchFrame(spin + d);
+      fetchFrame(spin - d);
+    }
+  }
+
+  async function setView(index) {
+    const view = data.views[index];
+    const light = view.states[render.dataset.state] || Object.values(view.states)[0];
+    const next = new Image();
+    next.srcset = `${light.src1440} 1440w, ${light.src} ${render.dataset.w}w`;
+    next.sizes = render.sizes;
+    next.src = light.src1440;
+    await next.decode().catch(() => {});
+    render.srcset = next.srcset;
+    render.src = next.src;
+    render.dataset.states = JSON.stringify(view.states);
+    stage.style.setProperty('--mask', `url('${view.mask}')`);
+    const at = new Map(view.facilities.map(facility => [facility.id, facility]));
+    labels.forEach(label => {
+      const facility = at.get(label.dataset.facility);
+      if (facility) {
+        label.dataset.at = facility.at.join(',');
+        label.dataset.top = facility.top.join(',');
+      }
+    });
+    dots.forEach((dot, id) => {
+      const facility = at.get(id);
+      if (facility) {
+        dot.style.left = `${facility.top[0]}%`;
+        dot.style.top = `${facility.top[1]}%`;
+      }
+    });
+    view.cameras.forEach(camera => wedges.get(camera.id)?.setAttribute('points', camera.wedge.map(p => p.join(',')).join(' ')));
+    heading.textContent = `From the ${nameOf(view.az)}`;
+    layout();
+  }
+
+  // Spin on to the station at `target` (a spin frame index), then show its full render
+  async function settle(target) {
+    const step = Math.sign(target - spin);
+    while (spin !== target) {
+      show(spin + step);
+      if (!still.matches) {
+        await new Promise(resolve => setTimeout(resolve, SPIN_MS));
+      }
+    }
+    spin = mod(spin);
+    await setView(spin / data.spin.every);
+    overlay.hidden = true;
+    root.classList.remove('is-turning');
+    busy = false;
+  }
+
+  turnBox.hidden = false;
+  turnBox.querySelectorAll('[data-turn]').forEach(button => button.addEventListener('click', async () => {
+    if (busy) {
+      return;
+    }
+    busy = true;
+    await begin();
+    settle(spin + Number(button.dataset.turn) * data.spin.every);
+  }));
+
+  // Drag: a mouse or pen anywhere, a finger only where the summit does not scroll sideways
+  let drag = null;
+  let dragged = false;
+  stage.classList.add('can-turn');
+  stage.addEventListener('dragstart', event => event.preventDefault());   // not the browser's image drag
+  stage.addEventListener('pointerdown', event => {
+    if (busy || event.button !== 0 || event.target.closest('button, a')) {
+      return;
+    }
+    if (event.pointerType === 'touch' && scroller.scrollWidth > scroller.clientWidth) {
+      return;
+    }
+    drag = { x: event.clientX, from: spin, id: event.pointerId, started: false };
+    dragged = false;
+  });
+  stage.addEventListener('pointermove', async event => {
+    if (!drag || event.pointerId !== drag.id) {
+      return;
+    }
+    const dx = event.clientX - drag.x;
+    if (!drag.started) {
+      if (Math.abs(dx) < 6) {
+        return;
+      }
+      drag.started = true;
+      busy = true;
+      dragged = true;
+      stage.setPointerCapture(event.pointerId);
+      stage.classList.add('is-dragging');
+      await begin();
+    }
+    if (data) {
+      show(drag.from + Math.round(dx / stage.clientWidth * DRAG_FRAMES));
+    }
+  });
+  const release = () => {
+    if (!drag) {
+      return;
+    }
+    const started = drag.started;
+    drag = null;
+    stage.classList.remove('is-dragging');
+    if (started && data) {
+      settle(Math.round(spin / data.spin.every) * data.spin.every);
+    }
+  };
+  stage.addEventListener('pointerup', release);
+  stage.addEventListener('pointercancel', release);
+  // a drag is not a click: it should not drop the chosen observatory
+  stage.addEventListener('click', event => {
+    if (dragged) {
+      event.stopPropagation();
+      dragged = false;
+    }
+  }, true);
 }
 
 /** Check the sky once a minute; fade the next lighting in over the render once it has loaded */
@@ -300,15 +487,15 @@ function keepLit(render) {
   if (!render?.dataset.states) {
     return;
   }
-  let states;
-  try {
-    states = JSON.parse(render.dataset.states);
-  } catch (error) {
-    return;
-  }
   const still = window.matchMedia('(prefers-reduced-motion: reduce)');
   let busy = false;
   const check = async () => {
+    let states;
+    try {
+      states = JSON.parse(render.dataset.states);   // a turn changes them (the view's own)
+    } catch (error) {
+      return;
+    }
     const want = lightingState(new Date());
     const s = states[want];
     if (busy || !s || want === render.dataset.state) {

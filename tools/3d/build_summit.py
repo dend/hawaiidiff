@@ -9,7 +9,9 @@ Quick look at candidate views (renders in a temp folder, nothing written to the 
 --fill, --ink and --streaks override the supersampling, sky fill, contour ink and talus streaks,
 --beyond D0 D1 how far behind the summit the land starts and finishes fading, --border x0,y0,x1,y1
 renders only that part of each preview view (fractions from the top left), for a close look;
---out sets the preview folder. A copy of this script run from elsewhere finds the repo through
+--out sets the preview folder; --orbit poses previews on the turning hero's orbit (only the
+azimuth counts) and --orbit-report prints the orbit. A full build interrupted part way can pick
+up where it stopped with --resume. A copy of this script run from elsewhere finds the repo through
 the HAWAIIDIFF_ROOT environment variable.
 
 Full rebuild order: fetch_dem.py and fetch_osm.py once (network), then skyline.py (skyline),
@@ -78,8 +80,11 @@ PREVIEW_STATES = (_opt('--states') or ['afternoon'])
 PREVIEW_FULL = '--full' in ARGS
 BORDER = [float(v) for v in _opt('--border')[0].split(',')] if _opt('--border') else None   # x0,y0,x1,y1, from top left
 
-OUT_DIR = os.path.join(ROOT, 'static', '3d')
-MAP_JSON = os.path.join(ROOT, 'data', 'summit-map.json')
+# --out-dir DIR writes a full build's images and map there instead of the site (a dry run);
+# --quick makes everything tiny and nearly noise, to check the pipeline end to end in minutes
+OUT_DIR = (_opt('--out-dir') or [os.path.join(ROOT, 'static', '3d')])[0]
+MAP_JSON = os.path.join(OUT_DIR, 'summit-map.json') if _opt('--out-dir') else os.path.join(ROOT, 'data', 'summit-map.json')
+QUICK = '--quick' in ARGS
 WORK = tempfile.mkdtemp(prefix='hawaiidiff-3d-')
 os.makedirs(OUT_DIR, exist_ok=True)
 
@@ -103,10 +108,18 @@ RINGS = [(1, 150.0), (2, 500.0), (4, 1400.0), (8, 3000.0), (16, 4000.0)]
 MESH_HALF = 4096                # the mesh stays inside this square around (CX, CY)
 FAR_HALF = 7700.0               # half-width of the square the far rasters and the fade cover
 SS = int((_opt('--ss') or ['2'])[0])   # supersampling: renders at SS x the output size, then averaged down
-HERO_W, HERO_H = 2880, 1280
-MASK_W, MASK_H = 1440, 640
+HERO_W, HERO_H = (360, 160) if QUICK else (2880, 1280)
+MASK_W, MASK_H = (180, 80) if QUICK else (1440, 640)
 LOC_SIZE, LOC_SPAN = 720, 1400.0
 VIEW = dict(az=340.0, el=19.0, lens_mm=55.0)   # camera direction from the scene (from the north-northwest)
+# The hero turns: 40 spin frames 9 degrees apart from VIEW's azimuth, every fifth (45 degrees) a
+# full-quality station with its own labels. Each azimuth gets the distance at which the
+# buildings span FIT_W of the width and FIT_H of the height, their tops at FIT_TOP (from the
+# bottom), smoothed around the circle so a turn reads as one camera move.
+ORBIT_N, ORBIT_EVERY = 40, 5
+SPIN_W, SPIN_H, SPIN_SAMPLES = (180, 80, 2) if QUICK else (1440, 640, 64)
+FIT_W, FIT_H, FIT_TOP = 0.70, 0.50, 0.72
+RESUME = '--resume' in ARGS
 SKY = 0.20                      # top fraction of the hero kept clear of terrain, for labels
 SKY_FILL = float((_opt('--fill') or ['0.10'])[0])   # sky light under the sun; the views look south, into it
 CONTOUR_INK = float((_opt('--ink') or ['0.30'])[0])  # how much a 50 m contour darkens the ground
@@ -1649,6 +1662,28 @@ def frame_hero(cam, az, el, lens, w, h):
     return target, dist, 1 - max(q.y for q in pts)
 
 
+def orbit_pose(cam, az, el, lens, w, h, center, dist, shift_x, shift_y):
+    """Camera on an orbit: dist metres from center, looking at it from azimuth az at elevation
+    el, its frame moved right and up by shift_x and shift_y (fractions of the width, Blender's
+    lens shift)."""
+    vd = view_dir(az, el)
+    cam.data.lens = lens
+    cam.data.shift_x = shift_x
+    cam.data.shift_y = shift_y
+    cam.rotation_mode = 'QUATERNION'
+    cam.rotation_quaternion = (-vd).to_track_quat('-Z', 'Y')
+    cam.location = center + dist * vd
+    scene.render.resolution_x, scene.render.resolution_y = w, h
+    bpy.context.view_layer.update()
+    set_beyond(dist + BEYOND[0], dist + BEYOND[1])
+
+
+def ring_box(cam):
+    """The summit area's half-faded ring in the frame: x0, x1, y0, y1 (0 to 1, y up)."""
+    pts = [world_to_camera_view(scene, cam, q) for q in RING]
+    return min(q.x for q in pts), max(q.x for q in pts), min(q.y for q in pts), max(q.y for q in pts)
+
+
 hero = make_cam('hero', lens=VIEW['lens_mm'])
 top = make_cam('top', ortho=LOC_SPAN)
 top.location = (CX, CY, 3000.0)
@@ -1842,6 +1877,66 @@ def webp_budget(src, dst, budget, scale=None, q0=82):
 
 
 # ---------------------------------------------------------------- previews
+def _smooth(values, peak=False):
+    """Circular 1-4-6-4-1 smoothing; with peak, of each value's larger neighbour first, so a
+    distance rarely falls under what its azimuth needs."""
+    n = len(values)
+    peak = [max(values[(i + k) % n] for k in (-1, 0, 1)) for i in range(n)] if peak else list(values)
+    return [sum(w * peak[(i + k) % n] for k, w in zip(range(-2, 3), (1, 4, 6, 4, 1))) / 16 for i in range(n)]
+
+
+def orbit_table():
+    """The orbit's centre (the buildings' centroid) and, for each of the ORBIT_N azimuths, the
+    camera distance and lens shift that frame the buildings (see ORBIT_N)."""
+    pts = [Vector(v) for v in BASES.values()] + [Vector(v) for v in TOPS.values()]
+    center = Vector((sum(p.x for p in pts) / len(pts), sum(p.y for p in pts) / len(pts), CENTER_Z))
+    azs = [(VIEW['az'] + i * 360.0 / ORBIT_N) % 360 for i in range(ORBIT_N)]
+
+    def box():
+        q = [world_to_camera_view(scene, hero, p) for p in pts]
+        return min(v.x for v in q), max(v.x for v in q), min(v.y for v in q), max(v.y for v in q)
+
+    def fit(az, test):
+        lo, hi = 300.0, 8000.0
+        for _ in range(30):
+            mid = (lo + hi) / 2
+            orbit_pose(hero, az, VIEW['el'], VIEW['lens_mm'], HERO_W, HERO_H, center, mid, 0.0, 0.0)
+            lo, hi = (lo, mid) if test(*box()) else (mid, hi)
+        return hi
+
+    dist = _smooth([max(fit(az, lambda x0, x1, y0, y1: x1 - x0 <= FIT_W),
+                        fit(az, lambda x0, x1, y0, y1: y1 - y0 <= FIT_H)) for az in azs], peak=True)
+    sx, sy = [], []
+    for az, d in zip(azs, dist):
+        orbit_pose(hero, az, VIEW['el'], VIEW['lens_mm'], HERO_W, HERO_H, center, d, 0.0, 0.0)
+        x0, x1, y0, y1 = box()
+        sx.append((x0 + x1) / 2 - 0.5)
+        sy.append((y1 - FIT_TOP) * HERO_H / HERO_W)
+    sx, sy = _smooth(sx), _smooth(sy)
+    return center, [dict(az=az, dist=d, sx=a, sy=b) for az, d, a, b in zip(azs, dist, sx, sy)]
+
+
+def pose_orbit(o, w=HERO_W, h=HERO_H):
+    orbit_pose(hero, o['az'], VIEW['el'], VIEW['lens_mm'], w, h, ORBIT_CENTER, o['dist'], o['sx'], o['sy'])
+
+
+def orbit_at(az):
+    """The orbit's pose at any azimuth, between its two nearest entries."""
+    f = ((az - VIEW['az']) % 360) / (360.0 / ORBIT_N)
+    i = int(f) % ORBIT_N
+    j, t = (i + 1) % ORBIT_N, f - int(f)
+    a, b = ORBIT[i], ORBIT[j]
+    return dict(az=az % 360, **{k: a[k] + (b[k] - a[k]) * t for k in ('dist', 'sx', 'sy')})
+
+
+if '--orbit-report' in ARGS or (PREVIEW and '--orbit' in ARGS) or not PREVIEW:
+    RING = fade_contour(0.5)
+    ORBIT_CENTER, ORBIT = orbit_table()
+    if '--orbit-report' in ARGS:
+        for o in ORBIT:
+            print('ORBIT', round(o['az']), round(o['dist']), round(o['sx'], 3), round(o['sy'], 3))
+        sys.exit(0)
+
 if PREVIEW:
     use_cycles(64 if PREVIEW_FULL else 24)
     look_dir = (_opt('--out') or [os.path.join(tempfile.gettempdir(), 'hawaiidiff-3d-preview')])[0]
@@ -1853,7 +1948,10 @@ if PREVIEW:
         r.border_min_x, r.border_max_x = BORDER[0], BORDER[2]
         r.border_min_y, r.border_max_y = 1 - BORDER[3], 1 - BORDER[1]
     for az, el, lens in PREVIEW:
-        frame_hero(hero, az, el, lens, pw, ph)
+        if '--orbit' in ARGS:
+            pose_orbit(orbit_at(az), pw, ph)
+        else:
+            frame_hero(hero, az, el, lens, pw, ph)
         aux = os.path.join(WORK, 'aux.png')
         aux_pass(hero, pw * ss, ph * ss, aux)
         for state in PREVIEW_STATES:
@@ -1880,52 +1978,7 @@ if PREVIEW:
     sys.exit(0)
 
 # ---------------------------------------------------------------- full renders
-use_cycles(256)
-TARGET, DIST, SKY_TOP = frame_hero(hero, VIEW['az'], VIEW['el'], VIEW['lens_mm'], HERO_W, HERO_H)
-timings = {}
-states_json = {}
-aux_hero = os.path.join(WORK, 'aux-hero.png')
-timings['aux'] = aux_pass(hero, HERO_W * SS, HERO_H * SS, aux_hero)
-for name in STATES:
-    light_state(name, VIEW['az'])
-    raw = os.path.join(WORK, f'hero-{name}-raw.png')
-    png = os.path.join(WORK, f'hero-{name}.png')
-    timings[name] = render(hero, HERO_W * SS, HERO_H * SS, raw, out_w=HERO_W)
-    with_fade(raw, aux_hero, png, down=SS)
-    size, q = webp_budget(png, os.path.join(OUT_DIR, f'hero-{name}.webp'), 460_000, q0=92)
-    size_s, q_s = webp_budget(png, os.path.join(OUT_DIR, f'hero-{name}-1440.webp'), 170_000, scale=(1440, 640), q0=90)
-    st = STATES[name]
-    states_json[name] = dict(src=f'/3d/hero-{name}.webp', src1440=f'/3d/hero-{name}-1440.webp', bytes=size, bytes1440=size_s)
-    if 'sun' in st:
-        states_json[name]['sun'] = list(st['sun'])
-    if 'moon' in st:
-        states_json[name]['moon'] = list(st['moon'])
-    print('STATE', name, round(timings[name], 1), 's', size, q, size_s, q_s, flush=True)
-
-# mask: white where ground is visible (with the same edge as the hero); buildings held out
-aux_mask = os.path.join(WORK, 'aux-mask.png')
-png = os.path.join(WORK, 'hero-mask.png')
-scene.camera = hero
-timings['mask'] = aux_pass(hero, MASK_W, MASK_H, aux_mask, holdout_buildings=True)
-mask_from_aux(aux_mask, png, MASK_W, MASK_H)
-mask_bytes = webp(png, os.path.join(OUT_DIR, 'hero-mask.webp'), lossless=True)
-
-# locator: top-down, lit from the northwest like a shaded-relief map
-STATES['locator'] = dict(sun=(40.0, 315.0))
-map_look(True)
-light_state('locator', 0.0)
-scene.view_settings.exposure = -0.1
-raw = os.path.join(WORK, 'locator-raw.png')
-aux_top = os.path.join(WORK, 'aux-top.png')
-png = os.path.join(WORK, 'locator.png')
-timings['locator'] = render(top, LOC_SIZE * SS, LOC_SIZE * SS, raw, out_w=LOC_SIZE)
-aux_pass(top, LOC_SIZE * SS, LOC_SIZE * SS, aux_top)
-with_fade(raw, aux_top, png, down=SS, **LOC_EDGES)
-loc_bytes = webp(png, os.path.join(OUT_DIR, 'locator.webp'), 88)
-
-# ---------------------------------------------------------------- map data
 def pct_hero(p):
-    scene.camera = hero
     r.resolution_x, r.resolution_y = HERO_W, HERO_H
     c = world_to_camera_view(scene, hero, Vector(p))
     return [round(c.x * 100, 2), round((1 - c.y) * 100, 2)]
@@ -1964,37 +2017,162 @@ def on_disc(x, y):
 
 
 names = {fid: FAC[fid].get('short') or FAC[fid].get('name') for fid in FAC}
-fac_json = []
-for fid in BASES:
-    bx, by, bz = BASES[fid]
-    tx, ty, tz = TOPS[fid]
-    fac_json.append(dict(id=fid, name=names.get(fid, fid), at=pct_hero((bx, by, bz)), top=pct_hero((tx, ty, tz)),
+
+
+def view_data():
+    """Label anchors and camera pins and wedges in the hero as it is posed now."""
+    facs = []
+    for fid in BASES:
+        bx, by, bz = BASES[fid]
+        tx, ty, tz = TOPS[fid]
+        facs.append(dict(id=fid, name=names.get(fid, fid), at=pct_hero((bx, by, bz)), top=pct_hero((tx, ty, tz)),
                          locator=pct_top(bx, by)))
+    cams = []
+    for p in poses:
+        if not on_disc(p['x'], p['y']):
+            continue
+        entry = dict(id=p['id'], facility=p['facility'], kind=p['kind'], pin=pct_hero((p['x'], p['y'], p['z'])),
+                     locator=pct_top(p['x'], p['y']))
+        if p['bearing'] is not None:
+            entry['bearing_deg'] = p['bearing']
+            entry['hfov_deg'] = p['hfov']
+            entry['wedge'] = [pct_hero((x, y, zloc(x, y) + 0.5)) for x, y in wedge_points(p)]
+        cams.append(entry)
+    return facs, cams
 
-cams_json, loc_wedges, off_map = [], {}, 0
-for p in poses:
-    if not on_disc(p['x'], p['y']):
-        off_map += 1
+
+# Progress, so a run cut short can go on where it stopped (--resume): the finished items, for
+# this orbit
+PROGRESS = os.path.join(OUT_DIR, '.build-progress.json')
+ORBIT_KEY = [[round(o['az'], 2), round(o['dist'], 1), round(o['sx'], 4), round(o['sy'], 4)] for o in ORBIT]
+done = {}
+if RESUME and os.path.exists(PROGRESS):
+    saved = load_json(PROGRESS) or {}
+    if saved.get('orbit') == ORBIT_KEY:
+        done = saved.get('done', {})
+
+
+def mark(key, value):
+    done[key] = value
+    json.dump(dict(orbit=ORBIT_KEY, done=done), open(PROGRESS, 'w'))
+
+
+SPIN_DIR = os.path.join(OUT_DIR, 'spin')
+os.makedirs(SPIN_DIR, exist_ok=True)
+FULL_SAMPLES = 4 if QUICK else 256
+use_cycles(FULL_SAMPLES)
+timings = {}
+views_json = []
+for k in range(ORBIT_N // ORBIT_EVERY):
+    i = k * ORBIT_EVERY
+    o = ORBIT[i]
+    tag = '' if k == 0 else f'-v{k}'
+    pose_orbit(o)
+    aux = os.path.join(WORK, f'aux-v{k}.png')
+    aux_ready = False
+    states_json = {}
+    for name in STATES:
+        key = f'v{k}:{name}'
+        if key not in done:
+            if not aux_ready:
+                pose_orbit(o)
+                aux_pass(hero, HERO_W * SS, HERO_H * SS, aux)
+                aux_ready = True
+            light_state(name, o['az'])
+            raw = os.path.join(WORK, f'hero-{name}{tag}-raw.png')
+            png = os.path.join(WORK, f'hero-{name}{tag}.png')
+            secs = render(hero, HERO_W * SS, HERO_H * SS, raw, out_w=HERO_W)
+            with_fade(raw, aux, png, down=SS)
+            size, q = webp_budget(png, os.path.join(OUT_DIR, f'hero-{name}{tag}.webp'), 460_000, q0=92)
+            size_s, q_s = webp_budget(png, os.path.join(OUT_DIR, f'hero-{name}{tag}-1440.webp'), 170_000,
+                                      scale=(HERO_W // 2, HERO_H // 2), q0=90)
+            webp_budget(png, os.path.join(SPIN_DIR, f'{name}-{i}.webp'), 60_000, scale=(SPIN_W, SPIN_H), q0=80)
+            mark(key, [size, size_s])
+            timings[key] = secs
+            print('VIEW', k, name, round(secs, 1), 's', size, q, size_s, q_s, flush=True)
+        size, size_s = done[key]
+        st = STATES[name]
+        states_json[name] = dict(src=f'/3d/hero-{name}{tag}.webp', src1440=f'/3d/hero-{name}{tag}-1440.webp',
+                                 bytes=size, bytes1440=size_s)
+        for body in ('sun', 'moon'):
+            if body in st:
+                states_json[name][body] = list(st[body])
+    # mask: white where ground is visible (with the same edge as the hero); buildings held out
+    pose_orbit(o)
+    if f'v{k}:mask' not in done:
+        aux_mask = os.path.join(WORK, f'aux-mask-v{k}.png')
+        png = os.path.join(WORK, f'hero-mask{tag}.png')
+        aux_pass(hero, MASK_W, MASK_H, aux_mask, holdout_buildings=True)
+        mask_from_aux(aux_mask, png, MASK_W, MASK_H)
+        mark(f'v{k}:mask', webp(png, os.path.join(OUT_DIR, f'hero-mask{tag}.webp'), lossless=True))
+    pose_orbit(o)
+    facs, cams = view_data()
+    views_json.append(dict(az=round(o['az'], 1), spin=i, distance_m=round(o['dist']),
+                           shift=[round(o['sx'], 4), round(o['sy'], 4)], states=states_json,
+                           mask=f'/3d/hero-mask{tag}.webp', facilities=facs, cameras=cams))
+
+# spin frames between the stations: the same scene, smaller and with fewer samples, shown
+# only while the hero turns
+for i in range(ORBIT_N):
+    if i % ORBIT_EVERY == 0:
         continue
-    entry = dict(id=p['id'], facility=p['facility'], kind=p['kind'], pin=pct_hero((p['x'], p['y'], p['z'])),
-                 locator=pct_top(p['x'], p['y']))
-    if p['bearing'] is not None:
-        entry['bearing_deg'] = p['bearing']
-        entry['hfov_deg'] = p['hfov']
-        entry['wedge'] = [pct_hero((x, y, zloc(x, y) + 0.5)) for x, y in wedge_points(p)]
-        loc_wedges[p['id']] = [pct_top(x, y) for x, y in wedge_points(p, rng=260.0, n_ray=2, n_arc=12)]
-    cams_json.append(entry)
+    o = ORBIT[i]
+    aux_ready = False
+    for name in STATES:
+        key = f's{i}:{name}'
+        if key in done:
+            continue
+        pose_orbit(o, SPIN_W, SPIN_H)
+        if not aux_ready:
+            aux = os.path.join(WORK, f'aux-s{i}.png')
+            aux_pass(hero, SPIN_W, SPIN_H, aux)
+            aux_ready = True
+        light_state(name, o['az'])
+        scene.cycles.samples = SPIN_SAMPLES
+        raw = os.path.join(WORK, f'spin-{name}-{i}-raw.png')
+        png = os.path.join(WORK, f'spin-{name}-{i}.png')
+        secs = render(hero, SPIN_W, SPIN_H, raw)
+        scene.cycles.samples = FULL_SAMPLES
+        with_fade(raw, aux, png)
+        size, q = webp_budget(png, os.path.join(SPIN_DIR, f'{name}-{i}.webp'), 60_000, q0=80)
+        mark(key, size)
+        print('SPIN', i, name, round(secs, 1), 's', size, q, flush=True)
 
+# locator: top-down, lit from the northwest like a shaded-relief map
+if 'locator' not in done:
+    STATES['locator'] = dict(sun=(40.0, 315.0))
+    map_look(True)
+    light_state('locator', 0.0)
+    scene.view_settings.exposure = -0.1
+    raw = os.path.join(WORK, 'locator-raw.png')
+    aux_top = os.path.join(WORK, 'aux-top.png')
+    png = os.path.join(WORK, 'locator.png')
+    timings['locator'] = render(top, LOC_SIZE * SS, LOC_SIZE * SS, raw, out_w=LOC_SIZE)
+    aux_pass(top, LOC_SIZE * SS, LOC_SIZE * SS, aux_top)
+    with_fade(raw, aux_top, png, down=SS, **LOC_EDGES)
+    mark('locator', webp(png, os.path.join(OUT_DIR, 'locator.webp'), 88))
+    del STATES['locator']
+
+# ---------------------------------------------------------------- map data
+loc_wedges = {p['id']: [pct_top(x, y) for x, y in wedge_points(p, rng=260.0, n_ray=2, n_arc=12)]
+              for p in poses if on_disc(p['x'], p['y']) and p['bearing'] is not None}
+off_map = sum(1 for p in poses if not on_disc(p['x'], p['y']))
+v0 = views_json[0]
 clat, clon = xy2ll(CX, CY)
-tlat, tlon = xy2ll(TARGET.x, TARGET.y)
+olat, olon = xy2ll(ORBIT_CENTER.x, ORBIT_CENTER.y)
 summit_map = dict(
-    v=2,
-    hero=dict(w=HERO_W, h=HERO_H, states=states_json, mask='/3d/hero-mask.webp', facilities=fac_json, cameras=cams_json,
-              view=dict(az=VIEW['az'], el=VIEW['el'], lens_mm=VIEW['lens_mm'], distance_m=round(DIST),
-                        target=[round(tlat, 6), round(tlon, 6), round(TARGET.z + Z0)]),
-              sky_top_pct=round(SKY_TOP * 100, 1),
+    v=3,
+    hero=dict(w=HERO_W, h=HERO_H, states=v0['states'], mask=v0['mask'], facilities=v0['facilities'],
+              cameras=v0['cameras'],
+              view=dict(az=VIEW['az'], el=VIEW['el'], lens_mm=VIEW['lens_mm'], distance_m=v0['distance_m'],
+                        center=[round(olat, 6), round(olon, 6), round(ORBIT_CENTER.z + Z0)]),
+              sky_top_pct=round((1 - FIT_TOP) * 100, 1),
+              views=views_json,
+              spin=dict(count=ORBIT_N, step_deg=360.0 / ORBIT_N, every=ORBIT_EVERY, w=SPIN_W, h=SPIN_H,
+                        src='/3d/spin/{state}-{i}.webp'),
               note='Coordinates are percent of the hero image (x from left, y from top). at = ground at the '
-                   "building's base, top = its highest point. Terrain and buildings at true scale."),
+                   "building's base, top = its highest point. views: the turning hero's stations, view 0 "
+                   'first; spin: the frames between them. Terrain and buildings at true scale.'),
     scale=dict(terrain=1.0, buildings=1.0),
     state_rule=STATE_RULE,
     locator=dict(src='/3d/locator.webp', size=LOC_SIZE, center=[round(clat, 6), round(clon, 6)], span_m=LOC_SPAN,
@@ -2004,10 +2182,10 @@ summit_map = dict(
                               'Footprints and positions: © OpenStreetMap contributors, ODbL 1.0']),
 )
 json.dump(summit_map, open(MAP_JSON, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+os.remove(PROGRESS)
 
 print('RENDER SECONDS', {k: round(v, 1) for k, v in timings.items()})
-print('BYTES', {k: (v['bytes'], v['bytes1440']) for k, v in states_json.items()}, 'locator', loc_bytes, 'mask', mask_bytes)
-print('CAMERAS on disc', len(cams_json), 'off map', off_map)
+print('CAMERAS on disc', len(v0['cameras']), 'off map', off_map)
 print('TIMES', {k: round(v, 2) for k, v in TIMES.items()}, 'quads', N_QUADS, 'total %.1f' % (time.perf_counter() - T0))
-# the intermediate renders (about 100 MB) are not kept
+# the intermediate renders are not kept
 shutil.rmtree(WORK, ignore_errors=True)
