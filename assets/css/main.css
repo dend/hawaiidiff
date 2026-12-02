@@ -924,46 +924,84 @@ html.red .tile-frame {
   pointer-events: none;
 }
 
+/* The spin frames fade out at their edges: the render under them would show through */
+.summit-hero.is-turning .summit-render {
+  visibility: hidden;
+}
+
 .summit-turn {
   position: absolute;
   z-index: 2;
   right: var(--gutter);
-  bottom: 12%;
+  bottom: 10%;
+  display: flex;
   align-items: center;
-  background: color-mix(in srgb, var(--night) 85%, transparent);
+  gap: var(--s-2);
 }
 
 .summit-turn[hidden] {
   display: none;
 }
 
-.summit-heading {
-  padding: 0 var(--s-3);
-  border-inline: 1px solid var(--line);
-  color: var(--text-2);
-  font-size: var(--fs-sm);
+.summit-turn .tool-group {
+  background: color-mix(in srgb, var(--night) 85%, transparent);
+}
+
+.summit-compass {
+  width: 136px;
+  height: 60px;
+  overflow: visible;
+  filter: drop-shadow(0 0 6px var(--night)) drop-shadow(0 0 2px var(--night));
+}
+
+.summit-compass ellipse {
+  fill: color-mix(in srgb, var(--night) 55%, transparent);
+  stroke: var(--text-3);
+  stroke-width: 1;
+}
+
+.summit-compass .tick {
+  fill: var(--text-3);
+}
+
+.summit-compass .view {
+  fill: color-mix(in srgb, var(--sodium) 24%, transparent);
+  stroke: var(--sodium);
+  stroke-width: 0.8;
+  stroke-linejoin: round;
+}
+
+.summit-compass text {
+  fill: var(--text-2);
+  font-family: inherit;
   font-weight: var(--fw-medium);
-  line-height: calc(var(--control-h) - 2px);
+  text-anchor: middle;
+  dominant-baseline: central;
+}
+
+.summit-compass text.north {
+  fill: var(--sodium);
+  font-weight: var(--fw-bold);
+}
+
+/* Read out as the summit turns; the compass shows it */
+.summit-heading {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
   white-space: nowrap;
 }
 
-/* Phones: just the two buttons; the heading is still read out as the summit turns */
 @media (max-width: 600px) {
   .summit-turn {
     bottom: 6%;
   }
 
-  .summit-heading {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
-
-  .summit-heading + .tool {
-    border-left: 1px solid var(--line);
+  .summit-compass {
+    width: 112px;
+    height: 50px;
   }
 }
 
