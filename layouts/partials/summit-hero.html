@@ -52,7 +52,7 @@
   {{- $viewsUrl = (resources.FromString "3d/views.json" (dict "views" $views "spin" $hero.spin | jsonify) | fingerprint).RelPermalink -}}
 {{- end -}}
 
-<section class="summit-hero" aria-labelledby="summit-title" data-summit{{ with $viewsUrl }} data-views="{{ . }}"{{ end }}>
+<section class="summit-hero" aria-labelledby="summit-title" data-summit{{ with $viewsUrl }} data-views="{{ . }}" data-az="{{ (index $hero.views 0).az }}"{{ end }}>
     <div class="summit-view">
     <div class="summit-scroll" data-summit-scroll>
         <div class="summit-stage" style="aspect-ratio: {{ $hero.w }} / {{ $hero.h }}; --mask: url('{{ $hero.mask }}')">
@@ -88,10 +88,15 @@
     </div>
     {{- with $viewsUrl }}
     {{- $turn := `<svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="%s" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>` }}
-    <div class="summit-turn tool-group" role="group" aria-label="Turn the summit" data-summit-turn hidden>
-        <button type="button" class="tool is-icon" data-turn="-1" aria-label="Turn left" title="Turn left">{{ printf $turn "M7 4.5L4 7.5l3 3M4.5 7.5H12a4 4 0 0 1 0 8H9" | safeHTML }}</button>
-        <span class="summit-heading" data-turn-heading aria-live="polite">From the north-northwest</span>
-        <button type="button" class="tool is-icon" data-turn="1" aria-label="Turn right" title="Turn right">{{ printf $turn "M13 4.5l3 3-3 3M15.5 7.5H8a4 4 0 0 0 0 8h3" | safeHTML }}</button>
+    <div class="summit-turn" data-summit-turn hidden>
+        {{- /* A compass lying on the ground, turned by summit.js with the summit; the wedge is
+               the way the hero looks */}}
+        <svg class="summit-compass" viewBox="-50 -22 100 44" aria-hidden="true" focusable="false" data-compass></svg>
+        <div class="tool-group" role="group" aria-label="Turn the summit">
+            <button type="button" class="tool is-icon" data-turn="-1" aria-label="Turn left" title="Turn left">{{ printf $turn "M7 4.5L4 7.5l3 3M4.5 7.5H12a4 4 0 0 1 0 8H9" | safeHTML }}</button>
+            <button type="button" class="tool is-icon" data-turn="1" aria-label="Turn right" title="Turn right">{{ printf $turn "M13 4.5l3 3-3 3M15.5 7.5H8a4 4 0 0 0 0 8h3" | safeHTML }}</button>
+        </div>
+        <span class="summit-heading" data-turn-heading aria-live="polite"></span>
     </div>
     {{- end }}
     </div>
