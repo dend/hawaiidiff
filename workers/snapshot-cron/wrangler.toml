@@ -1,0 +1,18 @@
+# Starts the snapshot workflow (.github/workflows/fetch-snapshots.yml) every 20 minutes.
+# GitHub's own schedule trigger is best effort and often runs hours late; Cloudflare's Cron
+# Triggers run on time. See README.md for the token and deploy steps.
+name = "hawaiidiff-snapshot-cron"
+main = "index.js"
+compatibility_date = "2026-11-01"
+workers_dev = false
+
+[triggers]
+crons = ["*/20 * * * *"]
+
+[vars]
+REPO = "dend/hawaiidiff"
+WORKFLOW = "fetch-snapshots.yml"
+REF = "main"
+
+[observability]
+enabled = true
