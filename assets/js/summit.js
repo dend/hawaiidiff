@@ -5,7 +5,8 @@
  * wall) reveals the wedge of what it sees. The render stays lit for the summit's sky at the
  * moment: when that changes (dawn, sunrise, moonrise...), the next lighting fades in. The
  * summit turns: drag it, or use the buttons on its foot; it spins through quick frames and
- * settles on the nearest of the full renders, 45 degrees apart, each with its own labels.
+ * settles on the nearest of the full renders, 45 degrees apart, each with its own labels. A
+ * compass lying on the ground turns with it.
  */
 
 import { lightingState } from './sky.js';
@@ -15,6 +16,8 @@ const LIFTS = [16, 36, 56, 78, 100, 124, 150];
 const FADE = 48;        // px, the scroller's edge fade on phones (main.css .summit-scroll.is-scrollable)
 const SPIN_MS = 45;     // per spin frame when the summit turns on its own
 const DRAG_FRAMES = 20; // spin frames for a drag across the whole stage (180 degrees)
+const RING = [34, 12];  // the compass's ring, tilted onto the ground (rx, ry)
+const VIEW_DEG = 20;    // half the compass wedge that shows the way the hero looks
 const COMPASS = ['north', 'north-northeast', 'northeast', 'east-northeast', 'east', 'east-southeast', 'southeast',
   'south-southeast', 'south', 'south-southwest', 'southwest', 'west-southwest', 'west', 'west-northwest',
   'northwest', 'north-northwest'];
@@ -309,6 +312,7 @@ export function initSummit() {
     return;
   }
   const heading = turnBox.querySelector('[data-turn-heading]');
+  const compass = makeCompass(turnBox.querySelector('[data-compass]'));
   const still = window.matchMedia('(prefers-reduced-motion: reduce)');
   let data = null;
   let loading = null;
@@ -340,6 +344,7 @@ export function initSummit() {
   const ready = new Set();
   const show = i => {
     spin = i;
+    compass.turn(data.views[0].az + i * data.spin.step_deg, still.matches);
     const url = frameUrl(i);
     if (ready.has(url)) {
       overlay.src = url;
@@ -357,9 +362,11 @@ export function initSummit() {
 
   async function begin() {
     await load();
-    root.classList.add('is-turning');
+    // the frame on screen goes up over the render before the render is hidden under it
+    await fetchFrame(spin);
     overlay.src = frameUrl(spin);
     overlay.hidden = false;
+    root.classList.add('is-turning');
     // every frame of this lighting, nearest first
     for (let d = 0; d <= data.spin.count / 2; d++) {
       fetchFrame(spin + d);
@@ -395,7 +402,7 @@ export function initSummit() {
       }
     });
     view.cameras.forEach(camera => wedges.get(camera.id)?.setAttribute('points', camera.wedge.map(p => p.join(',')).join(' ')));
-    heading.textContent = `From the ${nameOf(view.az)}`;
+    heading.textContent = `Seen from the ${nameOf(view.az)}`;
     layout();
   }
 
@@ -410,12 +417,15 @@ export function initSummit() {
     }
     spin = mod(spin);
     await setView(spin / data.spin.every);
+    await render.decode().catch(() => {});
     overlay.hidden = true;
     root.classList.remove('is-turning');
     busy = false;
   }
 
   turnBox.hidden = false;
+  compass.turn(Number(root.dataset.az), true);
+  heading.textContent = `Seen from the ${nameOf(Number(root.dataset.az))}`;
   turnBox.querySelectorAll('[data-turn]').forEach(button => button.addEventListener('click', async () => {
     if (busy) {
       return;
@@ -480,6 +490,76 @@ export function initSummit() {
       dragged = false;
     }
   }, true);
+}
+
+/**
+ * The compass: a ring lying on the ground, seen at the hero's tilt, with the cardinal letters
+ * standing on it and a fixed wedge for the way the hero looks. turn(az) eases it round to a
+ * view from the bearing `az` (the camera's bearing from the summit), the shorter way.
+ */
+function makeCompass(svg) {
+  const NS = 'http://www.w3.org/2000/svg';
+  const add = (name, attrs, parent = svg) => {
+    const node = document.createElementNS(NS, name);
+    Object.entries(attrs).forEach(([key, value]) => node.setAttribute(key, value));
+    parent.append(node);
+    return node;
+  };
+  const [rx, ry] = RING;
+  const at = (bearing, look, scale = 1) => {
+    const a = (bearing - look) * Math.PI / 180;
+    return [rx * scale * Math.sin(a), -ry * scale * Math.cos(a), Math.cos(a)];
+  };
+  add('ellipse', { cx: 0, cy: 0, rx, ry });
+  const ticks = Array.from({ length: 16 }, (_, k) => [k * 22.5, add('circle', { class: 'tick', r: k % 2 ? 0.8 : 1.3 })]);
+  const s = Math.sin(VIEW_DEG * Math.PI / 180);
+  const c = Math.cos(VIEW_DEG * Math.PI / 180);
+  add('path', { class: 'view', d: `M0 ${ry * 0.35} L${-rx * s * 0.62} ${-ry * c * 0.62} A${rx * 0.62} ${ry * 0.62} 0 0 1 ${rx * s * 0.62} ${-ry * c * 0.62} Z` });
+  const letters = ['N', 'E', 'S', 'W'].map((letter, k) => {
+    const text = add('text', letter === 'N' ? { class: 'north' } : {});
+    text.textContent = letter;
+    return [k * 90, text];
+  });
+  let shown = null;
+  let target = 0;
+  let frame = 0;
+  const draw = look => {
+    ticks.forEach(([bearing, tick]) => {
+      const [x, y] = at(bearing, look);
+      tick.setAttribute('cx', x.toFixed(2));
+      tick.setAttribute('cy', y.toFixed(2));
+    });
+    letters.forEach(([bearing, text]) => {
+      const [x, y, back] = at(bearing, look, 1.32);
+      const near = (1 - back) / 2;   // 1 nearest the viewer, 0 across the ring
+      text.setAttribute('x', x.toFixed(2));
+      text.setAttribute('y', y.toFixed(2));
+      text.setAttribute('font-size', (8 + 3 * near).toFixed(2));
+      text.setAttribute('opacity', (0.5 + 0.5 * near).toFixed(2));
+    });
+  };
+  const step = () => {
+    shown += (target - shown) * 0.3;
+    if (Math.abs(target - shown) < 0.05) {
+      shown = target;
+    }
+    draw(shown);
+    frame = shown === target ? 0 : requestAnimationFrame(step);
+  };
+  return {
+    turn(az, now) {
+      const look = az + 180;   // the hero looks across the summit, away from its camera
+      target = shown === null ? look : shown + ((((look - shown) % 360) + 540) % 360 - 180);
+      if (now || shown === null) {
+        cancelAnimationFrame(frame);
+        frame = 0;
+        shown = target;
+        draw(shown);
+      } else if (!frame) {
+        frame = requestAnimationFrame(step);
+      }
+    },
+  };
 }
 
 /** Check the sky once a minute; fade the next lighting in over the render once it has loaded */
