@@ -1,10 +1,12 @@
 name: Fetch Camera Snapshots
 
+# Started every 20 minutes by a Cloudflare Worker (workers/snapshot-cron) through
+# workflow_dispatch. GitHub's own schedule is best effort and often hours late; it stays as a
+# backup in case the Worker stops.
 on:
   schedule:
-    # Run every 20 minutes
     - cron: '*/20 * * * *'
-  workflow_dispatch: # Allow manual triggering
+  workflow_dispatch:
 
 jobs:
   fetch-snapshots:
